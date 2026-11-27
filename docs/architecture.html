@@ -1,10 +1,4 @@
-<!DOCTYPE html>
-<html lang="en"><!-- set lang to the label language, e.g. "ja" for Japanese labels -->
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DelokBase</title>
-<style>
+<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Delokbase architecture</title><style>
 /* engineered-paper theme (cool near-white, one accent, mono labels)
  * All colors/fonts flow through the :root tokens — tweak tokens, not scattered values. */
 :root {
@@ -82,7 +76,7 @@ h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(22px, 
 
 .scroller { overflow-x: auto; border: 1px solid var(--color-rule-2); border-radius: var(--radius-card); }
 /* CANVAS SIZE: set width/height here AND on svg.edges AND its viewBox — keep the three in sync */
-.canvas { position: relative; width: 1480px; height: 814px; background: var(--color-paper);
+.canvas { position: relative; width: 1000px; height: 540px; background: var(--color-paper);
   background-image:
     linear-gradient(var(--color-rule) 1px, transparent 1px),
     linear-gradient(90deg, var(--color-rule) 1px, transparent 1px);
@@ -145,7 +139,7 @@ h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(22px, 
 .node .name span, .node .role span { background: var(--color-veil); backdrop-filter: blur(1.5px);
   padding: 0 var(--space-xs); border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 
-svg.edges { position:absolute; inset:0; width:1480px; height:814px; pointer-events:none; }
+svg.edges { position:absolute; inset:0; width:1000px; height:540px; pointer-events:none; }
 .e  { stroke: var(--color-accent); stroke-width:1.6; fill:none; }   /* primary flow */
 .n  { stroke: var(--color-neutral); stroke-width:1.4; fill:none; }  /* internal */
 path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
@@ -167,57 +161,43 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
 .foot a { color: inherit; text-decoration-color: var(--color-rule-2); text-underline-offset: 2px; }
 .foot a:hover { color: var(--color-accent); }
 
-.diagram-preview { width:100%; }
-.band { left:20px; width:1440px; }
-.band .g-label { top:13px; left:16px; font-size:13px; }
-.stage { position:absolute; width:260px; height:188px; padding:12px 14px;
-  border:1px solid var(--color-rule-2); border-radius:10px; background:var(--color-paper);
-  box-shadow:0 1px 2px oklch(24% 0.02 258 / .06); }
-.stage-top { height:34px; display:flex; align-items:center; justify-content:space-between; }
-.stage-top .tile { margin:0; width:34px; height:34px; border-radius:8px; }
-.stage-top .tile img { width:21px; height:21px; }
-.stage-top span { color:var(--color-accent); font:600 13px var(--font-mono); }
-.stage h3, .runtime h3 { margin:8px 0 2px; font:650 17px/1.2 var(--font-display); }
-.stage .services { color:var(--color-muted); font:500 10px/1.4 var(--font-mono); }
-.stage ul { list-style:none; margin-top:7px; display:grid; gap:2px; }
-.stage li { color:var(--color-ink-2); font:11.5px/1.45 var(--font-display); }
-.stage code { color:var(--color-accent); font:10.6px/1.2 var(--font-mono); }
-.runtime { position:absolute; top:697px; width:286px; display:flex; gap:12px; align-items:center; }
-.runtime .tile { margin:0; width:42px; height:42px; border-radius:9px; flex:none; }
-.runtime .tile img { width:25px; height:25px; }
-.runtime h3 { margin:0 0 4px; font-size:15px; }
-.runtime p { font:11px/1.5 var(--font-display); color:var(--color-neutral); }
-.contracts { margin-top:34px; }
-.contracts h2 { font:650 20px var(--font-display); margin-bottom:12px; }
-.contract-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; }
-.contract-grid details { padding:14px 16px; border:1px solid var(--color-rule-2); border-radius:8px;
-  background:var(--color-paper-2); }
-.contract-grid summary { cursor:pointer; font:600 15px var(--font-display); }
-.contract-grid p { margin-top:9px; font-size:13px; line-height:1.62; }
-.contract-grid code { font:11px var(--font-mono); overflow-wrap:anywhere; color:var(--color-accent); }
-.contract-grid a { color:var(--color-accent); }
-@media (max-width:720px) { .contract-grid { grid-template-columns:1fr; } }
-</style>
-</head>
-<body>
-<div class="page">
+:root { --client:#2674ab; --compute:#8c5ab1; --data:#25806e; --outer:#576577; }
+[data-theme=dark] { --client:#548eb1; --compute:#9d76b8; --data:#479784; --outer:#98a5b5; }
+body { padding:24px 15px; }
+.diagram-preview { width:fit-content; max-width:100%; margin:0 auto; }
+.canvas,svg.edges { width:1090px;height:502px; }
+.canvas { background-size:20px 20px; }
+.title { margin-bottom:12px; font:600 22px var(--font-display); }
+.title span { color:var(--color-muted);font-size:13px;font-weight:450;margin-left:9px; }
+.zone { position:absolute;border:1px solid var(--outline); }
+.zone b { position:absolute;top:-1px;left:-1px;display:flex;align-items:center;gap:6px;background:var(--color-paper);padding-right:7px;font:600 12px var(--font-display); }
+.zone b i { width:21px;height:21px;display:grid;place-items:center;background:var(--outline);font-style:normal; }
+.zone b img { width:13px;height:13px;background:#fff;border-radius:2px; }
+.node {width:156px;}
+.tile {width:50px;height:50px;border-radius:6px;}
+.tile img {width:31px;height:31px;}
+.node .name {font-size:14px;margin-top:6px;}
+.node .role {font-size:10px;letter-spacing:0;white-space:nowrap;}
+.el {font-size:11px;}
+.details {max-width:1090px;margin:12px auto 0;color:var(--color-neutral);font:13px/1.55 var(--font-display);}
+.details summary {cursor:pointer;font-weight:600;} .details p {margin:8px 0;}
+:root { --client:#95b8e8; --compute:#b7a2e4; --data:#8fc6b9; --outer:#bdc9df; }
+body { padding:32px 16px; }
+.diagram-preview { background:var(--color-paper); border-radius:32px; overflow:hidden; }
+.title { padding:30px 28px 0; margin:0 0 12px; font-size:44px; letter-spacing:-.055em; line-height:1; }
+.title span { display:block; margin:10px 0 0; font-size:15px; letter-spacing:0; }
+.canvas { height:462px; background-image:none; background-color:transparent; border:0; }
+.zone { border-radius:20px; background:color-mix(in srgb,var(--outline) 12%,transparent); }
+.zone b { top:8px; left:10px; padding:3px 8px 3px 4px; border-radius:9px; }
+.zone b i { border-radius:6px; }
+.node .tile { border-radius:17px; box-shadow:0 5px 12px #152c5520; }
+.node:is(.limiter,.rates,.folder) .tile img { filter:brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%) brightness(99%) contrast(90%); }
+.node .role { font-family:var(--font-display); font-size:11px; }
+:root:not([data-theme=dark]) body { background:#eaf2ff; }
+:root:not([data-theme=dark]) .diagram-preview { --color-paper:#fbfdff; background:linear-gradient(150deg,#ffffff,#eef5ff); }
+[data-theme=dark] .diagram-preview { background:linear-gradient(150deg,#182337,var(--color-paper)); }
 
-  <div class="diagram-preview"><header class="head">
-    <div>
-      <div class="kicker">BRIDGE INSPECTION · WEB AND iOS</div>
-      <h1>DelokBase</h1>
-    </div>
-    <p class="lede">Follow the numbered blocks from a bridge photo to a verified inspection report.</p>
-  </header>
-
-  <div class="scroller">
-  <div class="canvas" role="region" aria-label="DelokBase inspection journey in ten ordered blocks">
-
-
-    <div class="group gb band" style="top:24px;height:268px"><div class="g-label">Capture, authorize and detect</div></div>
-    <div class="group gb band" style="top:348px;height:268px"><div class="g-label">Review, estimate and report</div></div>
-    <div class="group ga band" style="top:642px;height:147px"><div class="g-label">AI runtime and monitoring</div></div>
-<svg class="edges" viewBox="0 0 1480 814" aria-hidden="true">      <defs>
+</style></head><body><main class="page"><div class="diagram-preview"><h1 class="title">Delokbase <span>Inspection architecture</span></h1><div class="scroller"><div class="canvas" role="img" aria-label="An inspector submits a inspection photo using Flutter on Web, Android or iOS. Cloud Functions checks limits using Firestore. Flutter uploads the photo and final PDF to Storage. Storage finalization triggers job or report updates. Flutter uses Firebase AI Logic for detection and repair guidance."><div class="zone" style="left:148px;top:46px;width:240px;height:397px;--outline:var(--client)"><b><i><img alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHByZXNlcnZlQXNwZWN0UmF0aW89InhNaWRZTWlkIiB2aWV3Qm94PSIwIDAgMjU2IDMxNyI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgeDE9IjQlIiB5MT0iMjclIiB4Mj0iNzUuOSUiIHkyPSI1Mi45JSIgaWQ9ImEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIi8+CiAgICAgIDxzdG9wIHN0b3Atb3BhY2l0eT0iMCIgb2Zmc2V0PSIxMDAlIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cGF0aCBmaWxsPSIjNDdDNUZCIiBkPSJNMTU4IDAgMCAxNThsNDkgNDhMMjU1IDB6TTE1NyAxNDVsLTg1IDg1IDQ5IDUwIDQ5LTQ5IDg1LTg2eiIvPgogIDxwYXRoIGZpbGw9IiMwMDU2OUUiIGQ9Im0xMjEgMjgwIDM3IDM3aDk3bC04NS04NnoiLz4KICA8cGF0aCBmaWxsPSIjMDBCNUY4IiBkPSJtNzIgMjMwIDQ4LTQ4IDUwIDQ5LTQ5IDQ5eiIvPgogIDxwYXRoIGZpbGwtb3BhY2l0eT0iLjgiIGZpbGw9InVybCgjYSkiIGQ9Im0xMjEgMjgwIDQxLTE0IDQtMzF6Ii8+Cjwvc3ZnPgo="></i>Flutter client</b></div><div class="zone" style="left:427px;top:29px;width:635px;height:414px;--outline:var(--outer)"><b><i><img alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIiBmaWxsPSJub25lIiB2aWV3Qm94PSIwIDAgNjAwIDYwMCI+PHBhdGggZmlsbD0iI0ZGOTEwMCIgZD0iTTIxMy45MTggNTYwLjQ5OWMyMy4yNDggOS4zNTcgNDguNDY5IDE0LjkwOSA3NC45NTIgMTUuODM0IDM1Ljg0IDEuMjUyIDY5LjkyMi02LjE1OCAxMDAuMzkxLTIwLjIzNC0zNi41MzctMTQuMzU1LTY5LjYyNy0zNS4zNDgtOTcuODY5LTYxLjQ0OC0xOC4zMDYgMjkuMzEtNDUuMzgyIDUyLjQ2Mi03Ny40NzQgNjUuODQ4WiIvPjxwYXRoIGZpbGw9IiNGRkM0MDAiIGQ9Ik0yOTEuMzg5IDQ5NC42NmMtNjQuNDY2LTU5LjYyMi0xMDMuNTc0LTE0NS45MTctMTAwLjI2OS0yNDAuNTY4LjEwOC0zLjA3My4yNy02LjE0NS40Ni05LjIxNmExNjYuOTkzIDE2Ni45OTMgMCAwIDAtMzYuMDA0LTUuMjQxIDE2Ny4wMDEgMTY3LjAwMSAwIDAgMC01MS4xODMgNi4xNTNjLTE3LjIxIDMwLjE0NS0yNy41OTQgNjQuNzMzLTI4Ljg4OCAxMDEuNzgxLTMuMzM5IDk1LjYxMSA1NC41MjIgMTc5LjE1NCAxMzguNDA5IDIxMi45MzkgMzIuMDkzLTEzLjM4NyA1OS4xNjgtMzYuNTEgNzcuNDc1LTY1Ljg0OFoiLz48cGF0aCBmaWxsPSIjRkY5MTAwIiBkPSJNMjkxLjM5IDQ5NC42NTdjMTQuOTg4LTIzLjk4NiAyNC4wNzUtNTIuMTA2IDI1LjEzMy04Mi40MDMgMi43ODMtNzkuNjk1LTUwLjc5Mi0xNDguMjUxLTEyNC45NDItMTY3LjM4MS0uMTkgMy4wNzEtLjM1MiA2LjE0My0uNDYgOS4yMTYtMy4zMDUgOTQuNjUxIDM1LjgwMyAxODAuOTQ2IDEwMC4yNjkgMjQwLjU2OFoiLz48cGF0aCBmaWxsPSIjREQyQzAwIiBkPSJNMzA4LjIzMSAyMC44NThDMjY2IDU0LjY5MSAyMzIuNjUyIDk5LjMwMiAyMTIuNDc1IDE1MC42OTNjLTExLjU1MSAyOS40MzYtMTguODEgNjEuMDU1LTIwLjkyOSA5NC4yIDc0LjE1IDE5LjEzIDEyNy43MjYgODcuNjg2IDEyNC45NDMgMTY3LjM4LTEuMDU4IDMwLjI5Ny0xMC4xNzIgNTguMzktMjUuMTM0IDgyLjQwNCAyOC4yNCAyNi4xMjcgNjEuMzMxIDQ3LjA5MyA5Ny44NjggNjEuNDQ3IDczLjMzNy0zMy45IDEyNS4zNy0xMDYuODQ2IDEyOC4zODMtMTkzLjEyNyAxLjk1Mi01NS45MDEtMTkuNTI2LTEwNS43MjQtNDkuODc1LTE0Ny43NzgtMzIuMDUxLTQ0LjQ3Ny0xNTkuNS0xOTQuMzYtMTU5LjUtMTk0LjM2WiIvPjwvc3ZnPg=="></i>Firebase project</b></div><div class="zone" style="left:449px;top:80px;width:253px;height:145px;--outline:var(--compute)"><b><i><img alt="" src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgyLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS10aW1lciIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjM2Q0NjYwIgogIHN0cm9rZS13aWR0aD0iMS43IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPGxpbmUgeDE9IjEwIiB4Mj0iMTQiIHkxPSIyIiB5Mj0iMiIgLz4KICA8bGluZSB4MT0iMTIiIHgyPSIxNSIgeTE9IjE0IiB5Mj0iMTEiIC8+CiAgPGNpcmNsZSBjeD0iMTIiIGN5PSIxNCIgcj0iOCIgLz4KPC9zdmc+Cg=="></i>Processing</b></div><div class="zone" style="left:748px;top:80px;width:291px;height:336px;--outline:var(--data)"><b><i><img alt="" src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgxLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1mb2xkZXItbG9jayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjM2Q0NjYwIgogIHN0cm9rZS13aWR0aD0iMS43IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHJlY3Qgd2lkdGg9IjgiIGhlaWdodD0iNSIgeD0iMTQiIHk9IjE3IiByeD0iMSIgLz4KICA8cGF0aCBkPSJNMTAgMjBINGEyIDIgMCAwIDEtMi0yVjVhMiAyIDAgMCAxIDItMmgzLjlhMiAyIDAgMCAxIDEuNjkuOWwuODEgMS4yYTIgMiAwIDAgMCAxLjY3LjlIMjBhMiAyIDAgMCAxIDIgMnYyLjUiIC8+CiAgPHBhdGggZD0iTTIwIDE3di0yYTIgMiAwIDEgMC00IDB2MiIgLz4KPC9zdmc+Cg=="></i>Inspection data</b></div><svg class="edges" viewBox="0 0 1090 502" aria-hidden="true">      <defs>
         <!-- context-stroke inherits the line's color, so theme switches (incl. dark)
              recolor arrowheads automatically. #open is for AWS diagrams -->
         <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
@@ -227,135 +207,4 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
           <path d="M1 1 L9 5 L1 9" fill="none" stroke="context-stroke" stroke-width="1.5"/>
         </marker>
       </defs>
-<path class="e" d="M300 171 H319" marker-end="url(#ar)"/><path class="e" d="M587 171 H606" marker-end="url(#ar)"/><path class="e" d="M874 171 H893" marker-end="url(#ar)"/><path class="e" d="M1161 171 H1180" marker-end="url(#ar)"/><path class="e" d="M1314 269 V397" marker-end="url(#ar)"/><text class="el a" x="1298" y="321" text-anchor="end">damage type and findings</text><path class="e" d="M1180 495 H1161" marker-end="url(#ar)"/><path class="e" d="M893 495 H874" marker-end="url(#ar)"/><path class="e" d="M606 495 H587" marker-end="url(#ar)"/><path class="e" d="M319 495 H300" marker-end="url(#ar)"/></svg><article class="stage" style="left:36px;top:77px">
-      <div class="stage-top"><div class="tile"><img src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgxLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1jYW1lcmEiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzNkNDY2MCIKICBzdHJva2Utd2lkdGg9IjEuNyIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMy45OTcgNGEyIDIgMCAwIDEgMS43NiAxLjA1bC40ODYuOUEyIDIgMCAwIDAgMTguMDAzIDdIMjBhMiAyIDAgMCAxIDIgMnY5YTIgMiAwIDAgMS0yIDJINGEyIDIgMCAwIDEtMi0yVjlhMiAyIDAgMCAxIDItMmgxLjk5N2EyIDIgMCAwIDAgMS43NTktMS4wNDhsLjQ4OS0uOTA0QTIgMiAwIDAgMSAxMC4wMDQgNHoiIC8+CiAgPGNpcmNsZSBjeD0iMTIiIGN5PSIxMyIgcj0iMyIgLz4KPC9zdmc+Cg==" alt=""></div><span>01</span></div>
-      <h3>Take photo</h3>
-      <p class="services">Flutter Web + iOS</p>
-      <ul><li>Take or select a bridge photo</li>
-<li>Prepare JPEG on the device</li></ul>
-    </article>
-<article class="stage" style="left:323px;top:77px">
-      <div class="stage-top"><div class="tile"><img src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgyLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS10aW1lciIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjM2Q0NjYwIgogIHN0cm9rZS13aWR0aD0iMS43IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPGxpbmUgeDE9IjEwIiB4Mj0iMTQiIHkxPSIyIiB5Mj0iMiIgLz4KICA8bGluZSB4MT0iMTIiIHgyPSIxNSIgeTE9IjE0IiB5Mj0iMTEiIC8+CiAgPGNpcmNsZSBjeD0iMTIiIGN5PSIxNCIgcj0iOCIgLz4KPC9zdmc+Cg==" alt=""></div><span>02</span></div>
-      <h3>Check rate limit</h3>
-      <p class="services">Cloud Functions + Firestore</p>
-      <ul><li><code>beginInspection(requestId)</code></li>
-<li>Auth + App Check + per-UID counter</li>
-<li>Transaction → <code>awaiting_upload</code></li>
-<li>Limit hit → <code>retryAfterMs</code></li></ul>
-    </article>
-<article class="stage" style="left:610px;top:77px">
-      <div class="stage-top"><div class="tile"><img src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgxLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1mb2xkZXItbG9jayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjM2Q0NjYwIgogIHN0cm9rZS13aWR0aD0iMS43IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHJlY3Qgd2lkdGg9IjgiIGhlaWdodD0iNSIgeD0iMTQiIHk9IjE3IiByeD0iMSIgLz4KICA8cGF0aCBkPSJNMTAgMjBINGEyIDIgMCAwIDEtMi0yVjVhMiAyIDAgMCAxIDItMmgzLjlhMiAyIDAgMCAxIDEuNjkuOWwuODEgMS4yYTIgMiAwIDAgMCAxLjY3LjlIMjBhMiAyIDAgMCAxIDIgMnYyLjUiIC8+CiAgPHBhdGggZD0iTTIwIDE3di0yYTIgMiAwIDEgMC00IDB2MiIgLz4KPC9zdmc+Cg==" alt=""></div><span>03</span></div>
-      <h3>Upload photo</h3>
-      <p class="services">Cloud Storage + Security Rules</p>
-      <ul><li><code>putData(input.jpg)</code></li>
-<li>Check owner, exact path and expiry</li>
-<li>Private, create-only input</li></ul>
-    </article>
-<article class="stage" style="left:897px;top:77px">
-      <div class="stage-top"><div class="tile"><img src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgxLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1saXN0LW9yZGVyZWQiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzNkNDY2MCIKICBzdHJva2Utd2lkdGg9IjEuNyIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMSA1aDEwIiAvPgogIDxwYXRoIGQ9Ik0xMSAxMmgxMCIgLz4KICA8cGF0aCBkPSJNMTEgMTloMTAiIC8+CiAgPHBhdGggZD0iTTQgNGgxdjUiIC8+CiAgPHBhdGggZD0iTTQgOWgyIiAvPgogIDxwYXRoIGQ9Ik02LjUgMjBIMy40YzAtMSAyLjYtMS45MjUgMi42LTMuNWExLjUgMS41IDAgMCAwLTIuNi0xLjAyIiAvPgo8L3N2Zz4K" alt=""></div><span>04</span></div>
-      <h3>Queue detection</h3>
-      <p class="services">Cloud Functions + Firestore</p>
-      <ul><li><code>onObjectFinalized(input.jpg)</code></li>
-<li><code>detectionJobs/{id}</code> → <code>queued</code></li>
-<li>One job per inspection</li></ul>
-    </article>
-<article class="stage" style="left:1184px;top:77px">
-      <div class="stage-top"><div class="tile"><img src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgxLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1zY2FuLWxpbmUiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzNkNDY2MCIKICBzdHJva2Utd2lkdGg9IjEuNyIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0zIDdWNWEyIDIgMCAwIDEgMi0yaDIiIC8+CiAgPHBhdGggZD0iTTE3IDNoMmEyIDIgMCAwIDEgMiAydjIiIC8+CiAgPHBhdGggZD0iTTIxIDE3djJhMiAyIDAgMCAxLTIgMmgtMiIgLz4KICA8cGF0aCBkPSJNNyAyMUg1YTIgMiAwIDAgMS0yLTJ2LTIiIC8+CiAgPHBhdGggZD0iTTcgMTJoMTAiIC8+Cjwvc3ZnPgo=" alt=""></div><span>05</span></div>
-      <h3>Detect damage</h3>
-      <p class="services">Active Flutter app + Firebase AI Logic</p>
-      <ul><li><code>claimDetection(id)</code> → expiring lease</li>
-<li><code>generateContent(photo)</code></li>
-<li><code>completeDetection</code> → <code>review_ready</code></li></ul>
-    </article>
-<article class="stage" style="left:1184px;top:401px">
-      <div class="stage-top"><div class="tile"><img src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgxLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1ib29rLW9wZW4iCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzNkNDY2MCIKICBzdHJva2Utd2lkdGg9IjEuNyIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMiA1djE2IiAvPgogIDxwYXRoIGQ9Ik0yMC4wMDEgMTlBMiAyIDAgMDAyMiAxN1Y1YTIgMiAwIDAwLTEuOTk5LTJMMTYgMy4wMDJBNSA1IDAgMDAxMiA1YTUgNSAwIDAwLTQtMkg0YTIgMiAwIDAwLTIgMnYxMmEyIDIgMCAwMDEuOTk5IDJIOGE1IDUgMCAwMTQgMiA1IDUgMCAwMTQtMnoiIC8+Cjwvc3ZnPgo=" alt=""></div><span>06</span></div>
-      <h3>Find repair guidance</h3>
-      <p class="services">Local RAG + Firebase AI Logic</p>
-      <ul><li>Retrieve excerpts by damage type</li>
-<li>Send excerpts to the text model</li>
-<li>Show guidance with sources</li></ul>
-    </article>
-<article class="stage" style="left:897px;top:401px">
-      <div class="stage-top"><div class="tile"><img src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgxLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1ydWxlciIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjM2Q0NjYwIgogIHN0cm9rZS13aWR0aD0iMS43IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTIxLjMgMTUuM2EyLjQgMi40IDAgMCAxIDAgMy40bC0yLjYgMi42YTIuNCAyLjQgMCAwIDEtMy40IDBMMi43IDguN2EyLjQxIDIuNDEgMCAwIDEgMC0zLjRsMi42LTIuNmEyLjQxIDIuNDEgMCAwIDEgMy40IDBaIiAvPgogIDxwYXRoIGQ9Im0xNC41IDEyLjUgMi0yIiAvPgogIDxwYXRoIGQ9Im0xMS41IDkuNSAyLTIiIC8+CiAgPHBhdGggZD0ibTguNSA2LjUgMi0yIiAvPgogIDxwYXRoIGQ9Im0xNy41IDE1LjUgMi0yIiAvPgo8L3N2Zz4K" alt=""></div><span>07</span></div>
-      <h3>Review and measure</h3>
-      <p class="services">Inspector + Flutter</p>
-      <ul><li>Confirm component and damage type</li>
-<li>Outline + calibrated scale → m²</li>
-<li>Field measurement also accepted</li></ul>
-    </article>
-<article class="stage" style="left:610px;top:401px">
-      <div class="stage-top"><div class="tile"><img src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgyLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1jYWxjdWxhdG9yIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiMzZDQ2NjAiCiAgc3Ryb2tlLXdpZHRoPSIxLjciCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cmVjdCB3aWR0aD0iMTYiIGhlaWdodD0iMjAiIHg9IjQiIHk9IjIiIHJ4PSIyIiAvPgogIDxsaW5lIHgxPSI4IiB4Mj0iMTYiIHkxPSI2IiB5Mj0iNiIgLz4KICA8bGluZSB4MT0iMTYiIHgyPSIxNiIgeTE9IjE0IiB5Mj0iMTgiIC8+CiAgPHBhdGggZD0iTTE2IDEwaC4wMSIgLz4KICA8cGF0aCBkPSJNMTIgMTBoLjAxIiAvPgogIDxwYXRoIGQ9Ik04IDEwaC4wMSIgLz4KICA8cGF0aCBkPSJNMTIgMTRoLjAxIiAvPgogIDxwYXRoIGQ9Ik04IDE0aC4wMSIgLz4KICA8cGF0aCBkPSJNMTIgMThoLjAxIiAvPgogIDxwYXRoIGQ9Ik04IDE4aC4wMSIgLz4KPC9zdmc+Cg==" alt=""></div><span>08</span></div>
-      <h3>Estimate cost</h3>
-      <p class="services">Cloud Functions + rate card</p>
-      <ul><li><code>prepareReport(id, review, rateVersion)</code></li>
-<li>Measured quantity × unit rate + fees</li>
-<li>Approved snapshot → <code>report_pending</code></li></ul>
-    </article>
-<article class="stage" style="left:323px;top:401px">
-      <div class="stage-top"><div class="tile"><img src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgxLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1maWxlLXRleHQiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzNkNDY2MCIKICBzdHJva2Utd2lkdGg9IjEuNyIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik02IDIyYTIgMiAwIDAgMS0yLTJWNGEyIDIgMCAwIDEgMi0yaDhhMi40IDIuNCAwIDAgMSAxLjcwNC43MDZsMy41ODggMy41ODhBMi40IDIuNCAwIDAgMSAyMCA4djEyYTIgMiAwIDAgMS0yIDJ6IiAvPgogIDxwYXRoIGQ9Ik0xNCAydjVhMSAxIDAgMCAwIDEgMWg1IiAvPgogIDxwYXRoIGQ9Ik0xMCA5SDgiIC8+CiAgPHBhdGggZD0iTTE2IDEzSDgiIC8+CiAgPHBhdGggZD0iTTE2IDE3SDgiIC8+Cjwvc3ZnPgo=" alt=""></div><span>09</span></div>
-      <h3>Generate PDF</h3>
-      <p class="services">Flutter on Web and iOS</p>
-      <ul><li>Build from the approved snapshot</li>
-<li>Include photos, findings and costs</li></ul>
-    </article>
-<article class="stage" style="left:36px;top:401px">
-      <div class="stage-top"><div class="tile"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIiBmaWxsPSJub25lIiB2aWV3Qm94PSIwIDAgNjAwIDYwMCI+PHBhdGggZmlsbD0iI0ZGOTEwMCIgZD0iTTIxMy45MTggNTYwLjQ5OWMyMy4yNDggOS4zNTcgNDguNDY5IDE0LjkwOSA3NC45NTIgMTUuODM0IDM1Ljg0IDEuMjUyIDY5LjkyMi02LjE1OCAxMDAuMzkxLTIwLjIzNC0zNi41MzctMTQuMzU1LTY5LjYyNy0zNS4zNDgtOTcuODY5LTYxLjQ0OC0xOC4zMDYgMjkuMzEtNDUuMzgyIDUyLjQ2Mi03Ny40NzQgNjUuODQ4WiIvPjxwYXRoIGZpbGw9IiNGRkM0MDAiIGQ9Ik0yOTEuMzg5IDQ5NC42NmMtNjQuNDY2LTU5LjYyMi0xMDMuNTc0LTE0NS45MTctMTAwLjI2OS0yNDAuNTY4LjEwOC0zLjA3My4yNy02LjE0NS40Ni05LjIxNmExNjYuOTkzIDE2Ni45OTMgMCAwIDAtMzYuMDA0LTUuMjQxIDE2Ny4wMDEgMTY3LjAwMSAwIDAgMC01MS4xODMgNi4xNTNjLTE3LjIxIDMwLjE0NS0yNy41OTQgNjQuNzMzLTI4Ljg4OCAxMDEuNzgxLTMuMzM5IDk1LjYxMSA1NC41MjIgMTc5LjE1NCAxMzguNDA5IDIxMi45MzkgMzIuMDkzLTEzLjM4NyA1OS4xNjgtMzYuNTEgNzcuNDc1LTY1Ljg0OFoiLz48cGF0aCBmaWxsPSIjRkY5MTAwIiBkPSJNMjkxLjM5IDQ5NC42NTdjMTQuOTg4LTIzLjk4NiAyNC4wNzUtNTIuMTA2IDI1LjEzMy04Mi40MDMgMi43ODMtNzkuNjk1LTUwLjc5Mi0xNDguMjUxLTEyNC45NDItMTY3LjM4MS0uMTkgMy4wNzEtLjM1MiA2LjE0My0uNDYgOS4yMTYtMy4zMDUgOTQuNjUxIDM1LjgwMyAxODAuOTQ2IDEwMC4yNjkgMjQwLjU2OFoiLz48cGF0aCBmaWxsPSIjREQyQzAwIiBkPSJNMzA4LjIzMSAyMC44NThDMjY2IDU0LjY5MSAyMzIuNjUyIDk5LjMwMiAyMTIuNDc1IDE1MC42OTNjLTExLjU1MSAyOS40MzYtMTguODEgNjEuMDU1LTIwLjkyOSA5NC4yIDc0LjE1IDE5LjEzIDEyNy43MjYgODcuNjg2IDEyNC45NDMgMTY3LjM4LTEuMDU4IDMwLjI5Ny0xMC4xNzIgNTguMzktMjUuMTM0IDgyLjQwNCAyOC4yNCAyNi4xMjcgNjEuMzMxIDQ3LjA5MyA5Ny44NjggNjEuNDQ3IDczLjMzNy0zMy45IDEyNS4zNy0xMDYuODQ2IDEyOC4zODMtMTkzLjEyNyAxLjk1Mi01NS45MDEtMTkuNTI2LTEwNS43MjQtNDkuODc1LTE0Ny43NzgtMzIuMDUxLTQ0LjQ3Ny0xNTkuNS0xOTQuMzYtMTU5LjUtMTk0LjM2WiIvPjwvc3ZnPg==" alt=""></div><span>10</span></div>
-      <h3>Save and share</h3>
-      <p class="services">Storage + Functions + Firestore</p>
-      <ul><li><code>putData(report.pdf)</code></li>
-<li><code>onObjectFinalized(report.pdf)</code></li>
-<li>Private PDF reference → <code>reported</code></li></ul>
-    </article>
-    <div class="runtime" style="left:55px">
-      <div class="tile"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHByZXNlcnZlQXNwZWN0UmF0aW89InhNaWRZTWlkIiB2aWV3Qm94PSIwIDAgMTkwLjUgMTkwLjUiPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik05NS4yNTIgMTQyLjg3M2MyNi4zMDQgMCA0Ny42MjctMjEuMzI0IDQ3LjYyNy00Ny42MjhzLTIxLjMyMy00Ny42MjgtNDcuNjI3LTQ3LjYyOC00Ny42MjcgMjEuMzI0LTQ3LjYyNyA0Ny42MjggMjEuMzIzIDQ3LjYyOCA0Ny42MjcgNDcuNjI4eiIvPjxwYXRoIGZpbGw9IiMyMjkzNDIiIGQ9Im01NC4wMDUgMTE5LjA3LTQxLjI0LTcxLjQzYTk1LjIyNyA5NS4yMjcgMCAwIDAtLjAwMyA5NS4yNSA5NS4yMzQgOTUuMjM0IDAgMCAwIDgyLjQ5NiA0Ny42MWw0MS4yNC03MS40M3YtLjAxMWE0Ny42MTMgNDcuNjEzIDAgMCAxLTE3LjQyOCAxNy40NDMgNDcuNjIgNDcuNjIgMCAwIDEtNDcuNjMyLjAwNyA0Ny42MiA0Ny42MiAwIDAgMS0xNy40MzMtMTcuNDM3eiIvPjxwYXRoIGZpbGw9IiNmYmMxMTYiIGQ9Im0xMzYuNDk1IDExOS4wNjctNDEuMjM5IDcxLjQzYTk1LjIyOSA5NS4yMjkgMCAwIDAgODIuNDg5LTQ3LjYyMkE5NS4yNCA5NS4yNCAwIDAgMCAxOTAuNSA5NS4yNDhhOTUuMjM3IDk1LjIzNyAwIDAgMC0xMi43NzItNDcuNjIzSDk1LjI0OWwtLjAxLjAwN2E0Ny42MiA0Ny42MiAwIDAgMSAyMy44MTkgNi4zNzIgNDcuNjE4IDQ3LjYxOCAwIDAgMSAxNy40MzkgMTcuNDMxIDQ3LjYyIDQ3LjYyIDAgMCAxLS4wMDEgNDcuNjMzeiIvPjxwYXRoIGZpbGw9IiMxYTczZTgiIGQ9Ik05NS4yNTIgMTMyLjk2MWMyMC44MjQgMCAzNy43MDUtMTYuODgxIDM3LjcwNS0zNy43MDZTMTE2LjA3NiA1Ny41NSA5NS4yNTIgNTcuNTUgNTcuNTQ3IDc0LjQzMSA1Ny41NDcgOTUuMjU1czE2Ljg4MSAzNy43MDYgMzcuNzA1IDM3LjcwNnoiLz48cGF0aCBmaWxsPSIjZTMzYjJlIiBkPSJNOTUuMjUyIDQ3LjYyOGg4Mi40NzlBOTUuMjM3IDk1LjIzNyAwIDAgMCAxNDIuODcgMTIuNzYgOTUuMjMgOTUuMjMgMCAwIDAgOTUuMjQ1IDBhOTUuMjIyIDk1LjIyMiAwIDAgMC00Ny42MjMgMTIuNzY3IDk1LjIzIDk1LjIzIDAgMCAwLTM0Ljg1NiAzNC44NzJsNDEuMjQgNzEuNDMuMDExLjAwNmE0Ny42MiA0Ny42MiAwIDAgMS0uMDE1LTQ3LjYzMyA0Ny42MSA0Ny42MSAwIDAgMSA0MS4yNTItMjMuODE1eiIvPjwvc3ZnPg==" alt=""></div>
-      <div><h3>Flutter Web</h3><p>Gemini Nano on compatible Chrome<br>On-device photo + text</p></div>
-    </div>
-    <div class="runtime" style="left:422px">
-      <div class="tile"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbDpzcGFjZT0icHJlc2VydmUiIHdpZHRoPSIyMDkiIGhlaWdodD0iMjU2IiB2aWV3Qm94PSIwIDAgODE0IDEwMDAiPjxwYXRoIGQ9Ik03ODguMSAzNDAuOWMtNS44IDQuNS0xMDguMiA2Mi4yLTEwOC4yIDE5MC41IDAgMTQ4LjQgMTMwLjMgMjAwLjkgMTM0LjIgMjAyLjItLjYgMy4yLTIwLjcgNzEuOS02OC43IDE0MS45LTQyLjggNjEuNi04Ny41IDEyMy4xLTE1NS41IDEyMy4xcy04NS41LTM5LjUtMTY0LTM5LjVjLTc2LjUgMC0xMDMuNyA0MC44LTE2NS45IDQwLjhzLTEwNS42LTU3LTE1NS41LTEyN0M0Ni43IDc5MC43IDAgNjYzIDAgNTQxLjhjMC0xOTQuNCAxMjYuNC0yOTcuNSAyNTAuOC0yOTcuNSA2Ni4xIDAgMTIxLjIgNDMuNCAxNjIuNyA0My40IDM5LjUgMCAxMDEuMS00NiAxNzYuMy00NiAyOC41IDAgMTMwLjkgMi42IDE5OC4zIDk5LjJ6bS0yMzQtMTgxLjVjMzEuMS0zNi45IDUzLjEtODguMSA1My4xLTEzOS4zIDAtNy4xLS42LTE0LjMtMS45LTIwLjEtNTAuNiAxLjktMTEwLjggMzMuNy0xNDcuMSA3NS44LTI4LjUgMzIuNC01NS4xIDgzLjYtNTUuMSAxMzUuNSAwIDcuOCAxLjMgMTUuNiAxLjkgMTguMSAzLjIuNiA4LjQgMS4zIDEzLjYgMS4zIDQ1LjQgMCAxMDIuNS0zMC40IDEzNS41LTcxLjN6Ii8+PC9zdmc+" alt=""></div>
-      <div><h3>Flutter iOS</h3><p>Gemini cloud for photos<br>Apple Foundation Models for local text</p></div>
-    </div>
-    <div class="runtime" style="left:790px">
-      <div class="tile"><img src="data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMjk2IDI5OCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjk2IiBoZWlnaHQ9IjI5OCIgZmlsbD0ibm9uZSI+PG1hc2sgaWQ9ImEiIHdpZHRoPSIyOTYiIGhlaWdodD0iMjk4IiB4PSIwIiB5PSIwIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBzdHlsZT0ibWFzay10eXBlOmFscGhhIj48cGF0aCBmaWxsPSIjMzE4NkZGIiBkPSJNMTQxLjIwMSA0Ljg4NmMyLjI4Mi02LjE3IDExLjA0Mi02LjA3MSAxMy4xODQuMTQ4bDUuOTg1IDE3LjM3YTE4NC4wMDQgMTg0LjAwNCAwIDAgMCAxMTEuMjU3IDExMy4wNDlsMTkuMzA0IDYuOTk3YzYuMTQzIDIuMjI3IDYuMTU2IDEwLjkxLjAyIDEzLjE1NWwtMTkuMzUgNy4wODJhMTg0LjAwMSAxODQuMDAxIDAgMCAwLTEwOS40OTUgMTA5LjM4NWwtNy41NzMgMjAuNjI5Yy0yLjI0MSA2LjEwNS0xMC44NjkgNi4xMjEtMTMuMTMzLjAyNWwtNy45MDgtMjEuMjk2YTE4NCAxODQgMCAwIDAtMTA5LjAyLTEwOC42NThsLTE5LjY5OC03LjIzOWMtNi4xMDItMi4yNDMtNi4xMTgtMTAuODY3LS4wMjUtMTMuMTMybDIwLjA4My03LjQ2N0ExODMuOTk4IDE4My45OTggMCAwIDAgMTMzLjI5MSAyNi4yOGw3LjkxLTIxLjM5NFoiLz48L21hc2s+PGcgbWFzaz0idXJsKCNhKSI+PGcgZmlsdGVyPSJ1cmwoI2IpIj48ZWxsaXBzZSBjeD0iMTYzIiBjeT0iMTQ5IiBmaWxsPSIjMzY4OUZGIiByeD0iMTk2IiByeT0iMTU5Ii8+PC9nPjxnIGZpbHRlcj0idXJsKCNjKSI+PGVsbGlwc2UgY3g9IjMzLjUiIGN5PSIxNDIuNSIgZmlsbD0iI0Y2QzAxMyIgcng9IjY4LjUiIHJ5PSI3Mi41Ii8+PC9nPjxnIGZpbHRlcj0idXJsKCNkKSI+PGVsbGlwc2UgY3g9IjE5LjUiIGN5PSIxNDguNSIgZmlsbD0iI0Y2QzAxMyIgcng9IjY4LjUiIHJ5PSI3Mi41Ii8+PC9nPjxnIGZpbHRlcj0idXJsKCNlKSI+PHBhdGggZmlsbD0iI0ZBNDM0MCIgZD0iTTE5NCAxMC41QzE3MiA4Mi41IDY1LjUgMTM0LjMzMyAyMi41IDEzNUwxNDQtNjZsNTAgNzYuNVoiLz48L2c+PGcgZmlsdGVyPSJ1cmwoI2YpIj48cGF0aCBmaWxsPSIjRkE0MzQwIiBkPSJNMTkwLjUtMTIuNUMxNjguNSA1OS41IDYyIDExMS4zMzMgMTkgMTEyTDE0MC41LTg5bDUwIDc2LjVaIi8+PC9nPjxnIGZpbHRlcj0idXJsKCNnKSI+PHBhdGggZmlsbD0iIzE0QkI2OSIgZD0iTTE5NC41IDI3OS41QzE3Mi41IDIwNy41IDY2IDE1NS42NjcgMjMgMTU1bDEyMS41IDIwMSA1MC03Ni41WiIvPjwvZz48ZyBmaWx0ZXI9InVybCgjaCkiPjxwYXRoIGZpbGw9IiMxNEJCNjkiIGQ9Ik0xOTYuNSAzMjAuNUMxNzQuNSAyNDguNSA2OCAxOTYuNjY3IDI1IDE5NmwxMjEuNSAyMDEgNTAtNzYuNVoiLz48L2c+PC9nPjxkZWZzPjxmaWx0ZXIgaWQ9ImIiIHdpZHRoPSI0NjQiIGhlaWdodD0iMzkwIiB4PSItNjkiIHk9Ii00NiIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ii8+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIi8+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl82OV8xNzk5OCIgc3RkRGV2aWF0aW9uPSIxOCIvPjwvZmlsdGVyPjxmaWx0ZXIgaWQ9ImMiIHdpZHRoPSIyNjUiIGhlaWdodD0iMjczIiB4PSItOTkiIHk9IjYiIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfNjlfMTc5OTgiIHN0ZERldmlhdGlvbj0iMzIiLz48L2ZpbHRlcj48ZmlsdGVyIGlkPSJkIiB3aWR0aD0iMjY1IiBoZWlnaHQ9IjI3MyIgeD0iLTExMyIgeT0iMTIiIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfNjlfMTc5OTgiIHN0ZERldmlhdGlvbj0iMzIiLz48L2ZpbHRlcj48ZmlsdGVyIGlkPSJlIiB3aWR0aD0iMjk5LjUiIGhlaWdodD0iMzI5IiB4PSItNDEuNSIgeT0iLTEzMCIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ii8+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIi8+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl82OV8xNzk5OCIgc3RkRGV2aWF0aW9uPSIzMiIvPjwvZmlsdGVyPjxmaWx0ZXIgaWQ9ImYiIHdpZHRoPSIyOTkuNSIgaGVpZ2h0PSIzMjkiIHg9Ii00NSIgeT0iLTE1MyIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ii8+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIi8+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl82OV8xNzk5OCIgc3RkRGV2aWF0aW9uPSIzMiIvPjwvZmlsdGVyPjxmaWx0ZXIgaWQ9ImciIHdpZHRoPSIyOTkuNSIgaGVpZ2h0PSIzMjkiIHg9Ii00MSIgeT0iOTEiIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfNjlfMTc5OTgiIHN0ZERldmlhdGlvbj0iMzIiLz48L2ZpbHRlcj48ZmlsdGVyIGlkPSJoIiB3aWR0aD0iMjk5LjUiIGhlaWdodD0iMzI5IiB4PSItMzkiIHk9IjEzMiIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ii8+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIi8+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl82OV8xNzk5OCIgc3RkRGV2aWF0aW9uPSIzMiIvPjwvZmlsdGVyPjwvZGVmcz48L3N2Zz4=" alt=""></div>
-      <div><h3>Gemini cloud</h3><p>Fallback and iOS photo analysis<br>Separate Firebase AI Logic quota</p></div>
-    </div>
-    <div class="runtime" style="left:1158px">
-      <div class="tile"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIiBmaWxsPSJub25lIiB2aWV3Qm94PSIwIDAgNjAwIDYwMCI+PHBhdGggZmlsbD0iI0ZGOTEwMCIgZD0iTTIxMy45MTggNTYwLjQ5OWMyMy4yNDggOS4zNTcgNDguNDY5IDE0LjkwOSA3NC45NTIgMTUuODM0IDM1Ljg0IDEuMjUyIDY5LjkyMi02LjE1OCAxMDAuMzkxLTIwLjIzNC0zNi41MzctMTQuMzU1LTY5LjYyNy0zNS4zNDgtOTcuODY5LTYxLjQ0OC0xOC4zMDYgMjkuMzEtNDUuMzgyIDUyLjQ2Mi03Ny40NzQgNjUuODQ4WiIvPjxwYXRoIGZpbGw9IiNGRkM0MDAiIGQ9Ik0yOTEuMzg5IDQ5NC42NmMtNjQuNDY2LTU5LjYyMi0xMDMuNTc0LTE0NS45MTctMTAwLjI2OS0yNDAuNTY4LjEwOC0zLjA3My4yNy02LjE0NS40Ni05LjIxNmExNjYuOTkzIDE2Ni45OTMgMCAwIDAtMzYuMDA0LTUuMjQxIDE2Ny4wMDEgMTY3LjAwMSAwIDAgMC01MS4xODMgNi4xNTNjLTE3LjIxIDMwLjE0NS0yNy41OTQgNjQuNzMzLTI4Ljg4OCAxMDEuNzgxLTMuMzM5IDk1LjYxMSA1NC41MjIgMTc5LjE1NCAxMzguNDA5IDIxMi45MzkgMzIuMDkzLTEzLjM4NyA1OS4xNjgtMzYuNTEgNzcuNDc1LTY1Ljg0OFoiLz48cGF0aCBmaWxsPSIjRkY5MTAwIiBkPSJNMjkxLjM5IDQ5NC42NTdjMTQuOTg4LTIzLjk4NiAyNC4wNzUtNTIuMTA2IDI1LjEzMy04Mi40MDMgMi43ODMtNzkuNjk1LTUwLjc5Mi0xNDguMjUxLTEyNC45NDItMTY3LjM4MS0uMTkgMy4wNzEtLjM1MiA2LjE0My0uNDYgOS4yMTYtMy4zMDUgOTQuNjUxIDM1LjgwMyAxODAuOTQ2IDEwMC4yNjkgMjQwLjU2OFoiLz48cGF0aCBmaWxsPSIjREQyQzAwIiBkPSJNMzA4LjIzMSAyMC44NThDMjY2IDU0LjY5MSAyMzIuNjUyIDk5LjMwMiAyMTIuNDc1IDE1MC42OTNjLTExLjU1MSAyOS40MzYtMTguODEgNjEuMDU1LTIwLjkyOSA5NC4yIDc0LjE1IDE5LjEzIDEyNy43MjYgODcuNjg2IDEyNC45NDMgMTY3LjM4LTEuMDU4IDMwLjI5Ny0xMC4xNzIgNTguMzktMjUuMTM0IDgyLjQwNCAyOC4yNCAyNi4xMjcgNjEuMzMxIDQ3LjA5MyA5Ny44NjggNjEuNDQ3IDczLjMzNy0zMy45IDEyNS4zNy0xMDYuODQ2IDEyOC4zODMtMTkzLjEyNyAxLjk1Mi01NS45MDEtMTkuNTI2LTEwNS43MjQtNDkuODc1LTE0Ny43NzgtMzIuMDUxLTQ0LjQ3Ny0xNTkuNS0xOTQuMzYtMTU5LjUtMTk0LjM2WiIvPjwvc3ZnPg==" alt=""></div>
-      <div><h3>Firebase Crashlytics</h3><p>Crash reports for iOS</p></div>
-    </div>
-</div></div>
-</div>
-<section class="contracts" aria-labelledby="contract-heading">
-  <h2 id="contract-heading">Implementation details</h2>
-  <div class="contract-grid">
-    <details open>
-      <summary>01 · Rate limiter and upload reservation</summary>
-      <p><code>beginInspection(requestId)</code> checks Auth and App Check. One Firestore transaction looks up the same request ID for this UID, updates <code>rateLimits/{uid}/windows/{windowStart}</code>, and creates <code>inspections/{id}</code> with <code>awaiting_upload</code>, <code>uploadPath</code> and <code>expiresAt</code>. Use server time and a configured limit. On denial return <code>resource-exhausted</code> with <code>retryAfterMs</code>. Repeating the same request ID returns the existing inspection without consuming quota again. An expired reservation cannot authorize a new upload.</p>
-      <p><a href="https://firebase.google.com/docs/functions/callable">Callable functions</a> · <a href="https://firebase.google.com/docs/firestore/manage-data/transactions">Firestore transactions</a></p>
-    </details>
-    <details open>
-      <summary>02 · Private Storage and queue creation</summary>
-      <p>Flutter creates <code>users/{uid}/inspections/{id}/input.jpg</code>. Storage Rules read the reservation in Firestore and require matching owner, exact path, unexpired <code>awaiting_upload</code>, and valid MIME type and size. Use create-only access for the input object.</p>
-      <p><code>onObjectFinalized</code> checks the path, object generation and creation time. One transaction updates the inspection and creates <code>detectionJobs/{id}</code> with <code>queued</code>, <code>ownerUid</code>, and the input path and generation. Repeated events for that object leave the job state intact. Enable retries for transient trigger failures.</p>
-      <p><a href="https://firebase.google.com/docs/storage/security/rules-conditions">Storage Rules</a> · <a href="https://firebase.google.com/docs/functions/gcp-storage-events">Storage triggers</a> · <a href="https://firebase.google.com/docs/functions/retries">Event retry semantics</a></p>
-    </details>
-    <details open>
-      <summary>03 · Detection job and lease</summary>
-      <p>Flutter watches its job and calls <code>claimDetection(id)</code>. The function checks ownership and atomically changes <code>queued</code> to <code>processing</code> with <code>leaseToken</code>, <code>leaseExpiresAt</code> and an attempt count. The active app reads the pinned photo and calls Firebase AI Logic. <code>completeDetection</code> accepts the result only for the current valid lease, then records <code>damageType</code>, <code>observations</code> and <code>modelUsed</code>, marks the job <code>done</code> and moves the inspection to <code>review_ready</code>. Reclaim expired work within the retry budget. Exhausted jobs move to <code>failed</code>.</p>
-      <p>Compatible Chrome can use Gemini Nano for photo and text. iOS photo analysis uses Gemini cloud, and iOS text can use Apple Foundation Models. Cloud AI calls are subject to Firebase AI Logic quotas. Crashlytics records iOS crashes.</p>
-      <p><a href="https://firebase.google.com/docs/ai-logic/hybrid/web/get-started">Web hybrid</a> · <a href="https://firebase.google.com/docs/ai-logic/hybrid/ios/get-started">iOS hybrid</a> · <a href="https://firebase.google.com/docs/ai-logic/quotas">AI Logic quotas</a></p>
-    </details>
-    <details open>
-      <summary>04 · RAG, measurement and report export</summary>
-      <p>Flutter retrieves repair manual excerpts by detected type and passes them to a text model for guidance. The inspector confirms the component and damage type, and measures the outlined area using a scale marker on the same surface or a field measurement. <code>prepareReport</code> checks ownership and verifies cost against the selected rate-card version. It stores a <code>report_pending</code> snapshot, reserves <code>report.pdf</code> under the inspection path and returns both to Flutter.</p>
-      <p>Flutter builds the PDF from that snapshot, including photos, findings, area, rate and cost breakdown. Storage Rules require a report reservation. The finalize handler verifies the PDF object and records its path and generation before marking the report <code>reported</code>.</p>
-    </details>
-  </div>
-</section>
-  <div class="foot">
-    <span>Icons from svgl and Lucide</span>
-    <span>Made with <a href="https://github.com/caru-ini/stack-diagram" target="_blank" rel="noopener">stack-diagram</a></span>
-  </div>
-
-</div>
-</body>
-</html>
+<path class="e" d="M99 146 H237" marker-end="url(#ar)" /><text class="el a" text-anchor="middle" x="164" y="138">photo</text><path class="e" d="M297 146 H544" marker-end="url(#ar)" /><text class="el a" text-anchor="middle" x="410" y="138">request upload</text><path class="n" d="M604 146 H880" marker-end="url(#ar)" /><text class="el " text-anchor="middle" x="780" y="138">reserve / queue</text><path class="n" d="M267 218 V296" marker-end="url(#ar)" marker-start="url(#ar)"/><text class="el " text-anchor="middle" x="314" y="262">detect + RAG</text><path class="e" d="M297 159 H345 Q369 159 369 183 V232 Q369 256 393 256 H886 Q910 256 910 280 V296" marker-end="url(#ar)" /><text class="el a" text-anchor="middle" x="729" y="248">upload photo / PDF</text><path class="n" d="M880 325 H598 Q574 325 574 301 V263 M574 249 V216" marker-end="url(#ar)" /><text class="el " text-anchor="middle" x="717" y="317">file finalized</text></svg><div class="node user" style="left:-8px;top:121px"><div class="tile"><img alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjM2Q0NjYwIiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48Y2lyY2xlIGN4PSIxMiIgY3k9IjgiIHI9IjMuNiIvPjxwYXRoIGQ9Ik00LjUgMjAuNWMxLjQtMy42IDQuMi01LjQgNy41LTUuNHM2LjEgMS44IDcuNSA1LjQiLz48L3N2Zz4K"></div><div class="name"><span>Inspector</span></div><div class="role"><span>inspection photo</span></div></div><div class="node flutter" style="left:189px;top:121px"><div class="tile"><img alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHByZXNlcnZlQXNwZWN0UmF0aW89InhNaWRZTWlkIiB2aWV3Qm94PSIwIDAgMjU2IDMxNyI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgeDE9IjQlIiB5MT0iMjclIiB4Mj0iNzUuOSUiIHkyPSI1Mi45JSIgaWQ9ImEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIi8+CiAgICAgIDxzdG9wIHN0b3Atb3BhY2l0eT0iMCIgb2Zmc2V0PSIxMDAlIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cGF0aCBmaWxsPSIjNDdDNUZCIiBkPSJNMTU4IDAgMCAxNThsNDkgNDhMMjU1IDB6TTE1NyAxNDVsLTg1IDg1IDQ5IDUwIDQ5LTQ5IDg1LTg2eiIvPgogIDxwYXRoIGZpbGw9IiMwMDU2OUUiIGQ9Im0xMjEgMjgwIDM3IDM3aDk3bC04NS04NnoiLz4KICA8cGF0aCBmaWxsPSIjMDBCNUY4IiBkPSJtNzIgMjMwIDQ4LTQ4IDUwIDQ5LTQ5IDQ5eiIvPgogIDxwYXRoIGZpbGwtb3BhY2l0eT0iLjgiIGZpbGw9InVybCgjYSkiIGQ9Im0xMjEgMjgwIDQxLTE0IDQtMzF6Ii8+Cjwvc3ZnPgo="></div><div class="name"><span>Delokbase</span></div><div class="role"><span>Web · Android · iOS</span></div></div><div class="node limiter" style="left:496px;top:121px"><div class="tile"><img alt="" src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgyLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS10aW1lciIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjM2Q0NjYwIgogIHN0cm9rZS13aWR0aD0iMS43IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPGxpbmUgeDE9IjEwIiB4Mj0iMTQiIHkxPSIyIiB5Mj0iMiIgLz4KICA8bGluZSB4MT0iMTIiIHgyPSIxNSIgeTE9IjE0IiB5Mj0iMTEiIC8+CiAgPGNpcmNsZSBjeD0iMTIiIGN5PSIxNCIgcj0iOCIgLz4KPC9zdmc+Cg=="></div><div class="name"><span>Cloud Functions</span></div><div class="role"><span>rate limiter · job creation</span></div></div><div class="node rates" style="left:832px;top:121px"><div class="tile"><img alt="" src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgyLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS10YWJsZSIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjM2Q0NjYwIgogIHN0cm9rZS13aWR0aD0iMS43IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTEyIDN2MTgiIC8+CiAgPHJlY3Qgd2lkdGg9IjE4IiBoZWlnaHQ9IjE4IiB4PSIzIiB5PSIzIiByeD0iMiIgLz4KICA8cGF0aCBkPSJNMyA5aDE4IiAvPgogIDxwYXRoIGQ9Ik0zIDE1aDE4IiAvPgo8L3N2Zz4K"></div><div class="name"><span>Cloud Firestore</span></div><div class="role"><span>quota · jobs · reports</span></div></div><div class="node gemini" style="left:189px;top:300px"><div class="tile"><img alt="" src="data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMjk2IDI5OCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjk2IiBoZWlnaHQ9IjI5OCIgZmlsbD0ibm9uZSI+PG1hc2sgaWQ9ImEiIHdpZHRoPSIyOTYiIGhlaWdodD0iMjk4IiB4PSIwIiB5PSIwIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBzdHlsZT0ibWFzay10eXBlOmFscGhhIj48cGF0aCBmaWxsPSIjMzE4NkZGIiBkPSJNMTQxLjIwMSA0Ljg4NmMyLjI4Mi02LjE3IDExLjA0Mi02LjA3MSAxMy4xODQuMTQ4bDUuOTg1IDE3LjM3YTE4NC4wMDQgMTg0LjAwNCAwIDAgMCAxMTEuMjU3IDExMy4wNDlsMTkuMzA0IDYuOTk3YzYuMTQzIDIuMjI3IDYuMTU2IDEwLjkxLjAyIDEzLjE1NWwtMTkuMzUgNy4wODJhMTg0LjAwMSAxODQuMDAxIDAgMCAwLTEwOS40OTUgMTA5LjM4NWwtNy41NzMgMjAuNjI5Yy0yLjI0MSA2LjEwNS0xMC44NjkgNi4xMjEtMTMuMTMzLjAyNWwtNy45MDgtMjEuMjk2YTE4NCAxODQgMCAwIDAtMTA5LjAyLTEwOC42NThsLTE5LjY5OC03LjIzOWMtNi4xMDItMi4yNDMtNi4xMTgtMTAuODY3LS4wMjUtMTMuMTMybDIwLjA4My03LjQ2N0ExODMuOTk4IDE4My45OTggMCAwIDAgMTMzLjI5MSAyNi4yOGw3LjkxLTIxLjM5NFoiLz48L21hc2s+PGcgbWFzaz0idXJsKCNhKSI+PGcgZmlsdGVyPSJ1cmwoI2IpIj48ZWxsaXBzZSBjeD0iMTYzIiBjeT0iMTQ5IiBmaWxsPSIjMzY4OUZGIiByeD0iMTk2IiByeT0iMTU5Ii8+PC9nPjxnIGZpbHRlcj0idXJsKCNjKSI+PGVsbGlwc2UgY3g9IjMzLjUiIGN5PSIxNDIuNSIgZmlsbD0iI0Y2QzAxMyIgcng9IjY4LjUiIHJ5PSI3Mi41Ii8+PC9nPjxnIGZpbHRlcj0idXJsKCNkKSI+PGVsbGlwc2UgY3g9IjE5LjUiIGN5PSIxNDguNSIgZmlsbD0iI0Y2QzAxMyIgcng9IjY4LjUiIHJ5PSI3Mi41Ii8+PC9nPjxnIGZpbHRlcj0idXJsKCNlKSI+PHBhdGggZmlsbD0iI0ZBNDM0MCIgZD0iTTE5NCAxMC41QzE3MiA4Mi41IDY1LjUgMTM0LjMzMyAyMi41IDEzNUwxNDQtNjZsNTAgNzYuNVoiLz48L2c+PGcgZmlsdGVyPSJ1cmwoI2YpIj48cGF0aCBmaWxsPSIjRkE0MzQwIiBkPSJNMTkwLjUtMTIuNUMxNjguNSA1OS41IDYyIDExMS4zMzMgMTkgMTEyTDE0MC41LTg5bDUwIDc2LjVaIi8+PC9nPjxnIGZpbHRlcj0idXJsKCNnKSI+PHBhdGggZmlsbD0iIzE0QkI2OSIgZD0iTTE5NC41IDI3OS41QzE3Mi41IDIwNy41IDY2IDE1NS42NjcgMjMgMTU1bDEyMS41IDIwMSA1MC03Ni41WiIvPjwvZz48ZyBmaWx0ZXI9InVybCgjaCkiPjxwYXRoIGZpbGw9IiMxNEJCNjkiIGQ9Ik0xOTYuNSAzMjAuNUMxNzQuNSAyNDguNSA2OCAxOTYuNjY3IDI1IDE5NmwxMjEuNSAyMDEgNTAtNzYuNVoiLz48L2c+PC9nPjxkZWZzPjxmaWx0ZXIgaWQ9ImIiIHdpZHRoPSI0NjQiIGhlaWdodD0iMzkwIiB4PSItNjkiIHk9Ii00NiIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ii8+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIi8+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl82OV8xNzk5OCIgc3RkRGV2aWF0aW9uPSIxOCIvPjwvZmlsdGVyPjxmaWx0ZXIgaWQ9ImMiIHdpZHRoPSIyNjUiIGhlaWdodD0iMjczIiB4PSItOTkiIHk9IjYiIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfNjlfMTc5OTgiIHN0ZERldmlhdGlvbj0iMzIiLz48L2ZpbHRlcj48ZmlsdGVyIGlkPSJkIiB3aWR0aD0iMjY1IiBoZWlnaHQ9IjI3MyIgeD0iLTExMyIgeT0iMTIiIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfNjlfMTc5OTgiIHN0ZERldmlhdGlvbj0iMzIiLz48L2ZpbHRlcj48ZmlsdGVyIGlkPSJlIiB3aWR0aD0iMjk5LjUiIGhlaWdodD0iMzI5IiB4PSItNDEuNSIgeT0iLTEzMCIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ii8+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIi8+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl82OV8xNzk5OCIgc3RkRGV2aWF0aW9uPSIzMiIvPjwvZmlsdGVyPjxmaWx0ZXIgaWQ9ImYiIHdpZHRoPSIyOTkuNSIgaGVpZ2h0PSIzMjkiIHg9Ii00NSIgeT0iLTE1MyIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ii8+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIi8+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl82OV8xNzk5OCIgc3RkRGV2aWF0aW9uPSIzMiIvPjwvZmlsdGVyPjxmaWx0ZXIgaWQ9ImciIHdpZHRoPSIyOTkuNSIgaGVpZ2h0PSIzMjkiIHg9Ii00MSIgeT0iOTEiIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfNjlfMTc5OTgiIHN0ZERldmlhdGlvbj0iMzIiLz48L2ZpbHRlcj48ZmlsdGVyIGlkPSJoIiB3aWR0aD0iMjk5LjUiIGhlaWdodD0iMzI5IiB4PSItMzkiIHk9IjEzMiIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ii8+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIi8+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl82OV8xNzk5OCIgc3RkRGV2aWF0aW9uPSIzMiIvPjwvZmlsdGVyPjwvZGVmcz48L3N2Zz4="></div><div class="name"><span>Firebase AI Logic SDK</span></div><div class="role"><span>detection · repair guidance</span></div></div><div class="node folder" style="left:832px;top:300px"><div class="tile"><img alt="" src="data:image/svg+xml;base64,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYxLjgxLjAgLSBJU0MgLS0+CjxzdmcKICBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1mb2xkZXItbG9jayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjM2Q0NjYwIgogIHN0cm9rZS13aWR0aD0iMS43IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHJlY3Qgd2lkdGg9IjgiIGhlaWdodD0iNSIgeD0iMTQiIHk9IjE3IiByeD0iMSIgLz4KICA8cGF0aCBkPSJNMTAgMjBINGEyIDIgMCAwIDEtMi0yVjVhMiAyIDAgMCAxIDItMmgzLjlhMiAyIDAgMCAxIDEuNjkuOWwuODEgMS4yYTIgMiAwIDAgMCAxLjY3LjlIMjBhMiAyIDAgMCAxIDIgMnYyLjUiIC8+CiAgPHBhdGggZD0iTTIwIDE3di0yYTIgMiAwIDEgMC00IDB2MiIgLz4KPC9zdmc+Cg=="></div><div class="name"><span>Cloud Storage</span></div><div class="role"><span>private photos · PDFs</span></div></div></div></div></div><details class="details"><summary>Inspection flow</summary><p>Cloud Functions checks the per-user limit and reserves an upload in Firestore. Storage Rules check the owner and reservation. A completed photo upload triggers a function that creates one detection job.</p><p>The active Flutter client claims the job and uses Firebase AI Logic to propose a damage type. It retrieves repair guidance from local references. The inspector confirms the findings and measures the affected area using a reference scale. Flutter exports a PDF from the approved estimate. The backend records the report after the PDF upload completes.</p><p>For local inference, Flutter Web calls the JavaScript SDK and Flutter Android calls the native Android SDK. Both use cloud inference when local photo analysis is unavailable. On iOS the proposed path uses cloud inference for photos and optionally calls Apple Foundation Models through Swift for text. Crashlytics collects crash reports on Android and iOS.</p></details><div class="foot"><span>Icons from svgl, Lucide and stack-diagram</span><a href="https://github.com/caru-ini/stack-diagram">Made with stack-diagram</a></div></main></body></html>
