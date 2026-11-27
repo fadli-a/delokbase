@@ -1,0 +1,520 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/services.dart';
+import '../../core/design/design.dart';
+import '../../domain/models.dart';
+import '../../domain/services.dart';
+import 'report_context.dart';
+import 'status_ui.dart';
+
+/// Messenger-style report assistant: a round chat head in the bottom-right
+/// corner that opens a chat window (floating on wide screens, near full
+/// height on phones). Answers come only from the open report.
+///
+/// Place it as the last child of a full-screen [Stack].
+class ReportChat extends StatefulWidget {
+  const ReportChat({super.key, required this.inspection});
+  final Inspection inspection;
+
+  @override
+  State<ReportChat> createState() => _ReportChatState();
+}
+
+class _ReportChatState extends State<ReportChat> {
+  bool _open = false;
+  bool _busy = false;
+  final List<ChatTurn> _turns = [];
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+  final _focus = FocusNode();
+
+  static const _suggestions = [
+    'What damage was found?',
+    'What should be fixed first?',
+    'How much will the repair cost?',
+    'Who inspected it, and when?',
+  ];
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    setState(() => _open = !_open);
+    if (_open) WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+  }
+
+  void _toBottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (_scroll.hasClients) {
+      _scroll.animateTo(_scroll.position.maxScrollExtent, duration: DsMotion.base, curve: DsMotion.easeOut);
+    }
+  });
+
+  Future<void> _send([String? preset]) async {
+    final question = (preset ?? _input.text).trim();
+    if (question.isEmpty || _busy) return;
+    final ai = ServicesScope.of(context).ai;
+    final history = List<ChatTurn>.of(_turns);
+    setState(() {
+      _turns.add(ChatTurn(fromUser: true, text: question));
+      _busy = true;
+      _input.clear();
+    });
+    _toBottom();
+    String answer;
+    try {
+      answer = await ai.chat(report: reportContext(widget.inspection), history: history, question: question);
+    } catch (_) {
+      answer = "Sorry, I couldn't get an answer right now. Please try again.";
+    }
+    if (!mounted) return;
+    setState(() {
+      _turns.add(ChatTurn(fromUser: false, text: answer));
+      _busy = false;
+    });
+    _toBottom();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final phone = size.width < 600;
+    final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    const head = 60.0;
+    final headBottom = DsSpace.s4 + safeBottom + DsSpace.s4;
+
+    return Stack(
+      children: [
+        // Chat head: hidden while the window is open (the window has its
+        // own close button).
+        Positioned(
+          right: DsSpace.s4,
+          bottom: headBottom,
+          child: IgnorePointer(
+            ignoring: _open,
+            child: AnimatedScale(
+              scale: _open ? 0 : 1,
+              duration: DsMotion.base,
+              curve: _open ? DsMotion.easeOut : DsMotion.easeSpring,
+              child: _ChatHead(size: head, onTap: _toggle),
+            ),
+          ),
+        ),
+        // Chat window: a full-width sheet flush with the bottom on phones,
+        // a floating panel where the chat head sits on wide screens.
+        Positioned(
+          right: phone ? 0 : DsSpace.s4,
+          left: phone ? 0 : null,
+          bottom: phone ? keyboard : (keyboard > 0 ? keyboard + DsSpace.s3 : headBottom),
+          top: phone ? 72 : null,
+          child: IgnorePointer(
+            ignoring: !_open,
+            // Built only while open; the switcher animates it in and out.
+            child: AnimatedSwitcher(
+              duration: DsMotion.slow,
+              reverseDuration: DsMotion.base,
+              switchInCurve: phone ? DsMotion.easeOut : DsMotion.easeSpring,
+              switchOutCurve: DsMotion.easeOut,
+              transitionBuilder: (child, a) => phone
+                  ? SlideTransition(
+                      position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(a),
+                      child: child,
+                    )
+                  : FadeTransition(
+                      opacity: a,
+                      child: ScaleTransition(
+                        scale: Tween(begin: .85, end: 1.0).animate(a),
+                        alignment: Alignment.bottomRight,
+                        child: child,
+                      ),
+                    ),
+              child: !_open
+                  ? const SizedBox.shrink()
+                  : SizedBox(
+                      key: const ValueKey('chat-window'),
+                      width: phone ? null : 380,
+                      height: phone ? null : (size.height - 120).clamp(320.0, 600.0),
+                      child: _Window(
+                        sheet: phone,
+                        // On a phone the sheet reaches the screen edge, so the
+                        // composer keeps clear of the home indicator.
+                        bottomInset: phone && keyboard == 0 ? safeBottom : 0,
+                        turns: _turns,
+                        busy: _busy,
+                        input: _input,
+                        focus: _focus,
+                        scroll: _scroll,
+                        suggestions: _suggestions,
+                        title: widget.inspection.objectName,
+                        onSend: _send,
+                        onClose: _toggle,
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Round solid-blue bubble with a chat glyph that opens the window.
+class _ChatHead extends StatefulWidget {
+  const _ChatHead({required this.size, required this.onTap});
+  final double size;
+  final VoidCallback onTap;
+
+  @override
+  State<_ChatHead> createState() => _ChatHeadState();
+}
+
+class _ChatHeadState extends State<_ChatHead> {
+  double _scale = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Ask about this report',
+      child: Semantics(
+        button: true,
+        label: 'Ask about this report',
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _scale = 1.06),
+          onExit: (_) => setState(() => _scale = 1),
+          child: GestureDetector(
+            onTapDown: (_) => setState(() => _scale = .92),
+            onTapCancel: () => setState(() => _scale = 1),
+            onTapUp: (_) => setState(() => _scale = 1),
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: _scale,
+              duration: DsMotion.base,
+              curve: DsMotion.easeSpring,
+              child: Container(
+                width: widget.size,
+                height: widget.size,
+                decoration: const BoxDecoration(shape: BoxShape.circle, color: DsAccent.blue, boxShadow: DsShadow.sh3),
+                alignment: Alignment.center,
+                child: const DsIcon(DsIcons.chat, color: Colors.white, size: 28),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Window extends StatelessWidget {
+  const _Window({
+    required this.sheet,
+    required this.bottomInset,
+    required this.turns,
+    required this.busy,
+    required this.input,
+    required this.focus,
+    required this.scroll,
+    required this.suggestions,
+    required this.title,
+    required this.onSend,
+    required this.onClose,
+  });
+
+  /// Phone layout: flush with the bottom edge, rounded on top only.
+  final bool sheet;
+
+  /// Extra space under the composer (home indicator) in the sheet layout.
+  final double bottomInset;
+
+  final List<ChatTurn> turns;
+  final bool busy;
+  final TextEditingController input;
+  final FocusNode focus;
+  final ScrollController scroll;
+  final List<String> suggestions;
+  final String title;
+  final Future<void> Function([String?]) onSend;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ds;
+    final engine = engineLabel(ServicesScope.of(context).ai.id);
+    final radius = sheet
+        ? const BorderRadius.vertical(top: Radius.circular(DsRadius.xl))
+        : BorderRadius.circular(DsRadius.xl);
+    // Fill, border and sh-3 on the outside; content clipped to the radius.
+    // (A shadow without a fill on top would tint the whole panel grey.)
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.bg,
+        borderRadius: radius,
+        border: sheet ? Border(top: BorderSide(color: c.line)) : Border.all(color: c.line),
+        boxShadow: DsShadow.sh3,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            // Header.
+            Container(
+              padding: const EdgeInsets.fromLTRB(DsSpace.s4, DsSpace.s3, DsSpace.s2, DsSpace.s3),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: c.line)),
+              ),
+              child: Row(
+                children: [
+                  const _AssistantAvatar(size: 36),
+                  const SizedBox(width: DsSpace.s3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Report assistant', style: DsText.bodyStrong.copyWith(color: c.textStrong)),
+                        Text(
+                          'Answers from "$title" only',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DsText.small.copyWith(color: c.textSubtle, fontWeight: FontWeight.w400),
+                        ),
+                      ],
+                    ),
+                  ),
+                  DsIconButton(
+                    icon: DsIcons.close,
+                    tooltip: 'Close chat',
+                    size: DsButtonSize.sm,
+                    variant: DsButtonVariant.ghost,
+                    onPressed: onClose,
+                  ),
+                ],
+              ),
+            ),
+            // Messages.
+            Expanded(
+              child: turns.isEmpty
+                  ? _Welcome(suggestions: suggestions, onPick: onSend, engine: engine)
+                  : ListView.builder(
+                      controller: scroll,
+                      padding: const EdgeInsets.all(DsSpace.s4),
+                      itemCount: turns.length + (busy ? 1 : 0),
+                      itemBuilder: (_, i) => i == turns.length ? const _Typing() : _Bubble(turn: turns[i]),
+                    ),
+            ),
+            // Composer.
+            Container(
+              padding: EdgeInsets.fromLTRB(DsSpace.s3, DsSpace.s2, DsSpace.s3, DsSpace.s3 + bottomInset),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: c.line)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: DsSpace.s4),
+                      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(DsRadius.pill)),
+                      alignment: Alignment.centerLeft,
+                      child: TextField(
+                        controller: input,
+                        focusNode: focus,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => onSend(),
+                        style: DsText.body.copyWith(color: c.textStrong),
+                        cursorColor: c.textStrong,
+                        decoration: InputDecoration(
+                          isCollapsed: true,
+                          border: InputBorder.none,
+                          hintText: 'Ask about this report',
+                          hintStyle: DsText.body.copyWith(color: c.textSubtle),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: DsSpace.s2),
+                  ListenableBuilder(
+                    listenable: input,
+                    builder: (_, _) => DsIconButton(
+                      icon: DsIcons.send,
+                      tooltip: 'Send',
+                      variant: DsButtonVariant.primary,
+                      onPressed: busy || input.text.trim().isEmpty ? null : () => onSend(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AssistantAvatar extends StatelessWidget {
+  const _AssistantAvatar({this.size = 28});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: const BoxDecoration(shape: BoxShape.circle, color: DsAccent.blue),
+    alignment: Alignment.center,
+    child: DsIcon(DsIcons.aiChat, color: Colors.white, size: size * .55),
+  );
+}
+
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.suggestions, required this.onPick, required this.engine});
+  final List<String> suggestions;
+  final Future<void> Function([String?]) onPick;
+  final String engine;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ds;
+    return ListView(
+      padding: const EdgeInsets.all(DsSpace.s5),
+      children: [
+        const Center(child: _AssistantAvatar(size: 56)),
+        const SizedBox(height: DsSpace.s3),
+        Text(
+          'Ask anything about this report',
+          textAlign: TextAlign.center,
+          style: DsText.bodyStrong.copyWith(color: c.textStrong),
+        ),
+        const SizedBox(height: DsSpace.s1),
+        Text(
+          'I only use what is in this inspection: findings, guidance, estimate, and details.',
+          textAlign: TextAlign.center,
+          style: DsText.small.copyWith(color: c.textSubtle, fontWeight: FontWeight.w400),
+        ),
+        const SizedBox(height: DsSpace.s5),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: DsSpace.s2,
+          runSpacing: DsSpace.s2,
+          children: [for (final s in suggestions) DsChip(s, selected: false, onTap: () => onPick(s))],
+        ),
+        const SizedBox(height: DsSpace.s5),
+        Center(child: DsBadge(engine)),
+      ],
+    );
+  }
+}
+
+/// Message bubble: the user's on the right in primary, the assistant's on
+/// the left on surface, with a tighter corner on the speaker's side.
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.turn});
+  final ChatTurn turn;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ds;
+    final me = turn.fromUser;
+    const r = Radius.circular(DsRadius.lg);
+    const tight = Radius.circular(DsRadius.xs);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: DsSpace.s2),
+      child: Row(
+        mainAxisAlignment: me ? MainAxisAlignment.end : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (!me) ...[const _AssistantAvatar(), const SizedBox(width: DsSpace.s2)],
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: me ? c.primary : c.surface,
+                borderRadius: BorderRadius.only(
+                  topLeft: r,
+                  topRight: r,
+                  bottomLeft: me ? r : tight,
+                  bottomRight: me ? tight : r,
+                ),
+              ),
+              child: SelectableText(
+                turn.text,
+                style: DsText.body.copyWith(color: me ? c.onPrimary : c.text, height: 1.4),
+              ),
+            ),
+          ),
+          if (me) const SizedBox(width: DsSpace.s8),
+        ],
+      ),
+    );
+  }
+}
+
+/// Three dots that rise in turn while the assistant is answering.
+class _Typing extends StatefulWidget {
+  const _Typing();
+
+  @override
+  State<_Typing> createState() => _TypingState();
+}
+
+class _TypingState extends State<_Typing> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ds;
+    return Row(
+      children: [
+        const _AssistantAvatar(),
+        const SizedBox(width: DsSpace.s2),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(DsRadius.lg)),
+          child: AnimatedBuilder(
+            animation: _c,
+            builder: (_, _) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < 3; i++) ...[
+                  if (i > 0) const SizedBox(width: 4),
+                  Transform.translate(
+                    offset: Offset(0, -3 * _bump(_c.value - i * .2)),
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(color: c.textSubtle, shape: BoxShape.circle),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 0 → 1 → 0 over the first 40% of a cycle, then rest.
+  static double _bump(double t) {
+    final x = t % 1;
+    if (x > .4) return 0;
+    final y = x / .4;
+    return y < .5 ? y * 2 : (1 - y) * 2;
+  }
+}

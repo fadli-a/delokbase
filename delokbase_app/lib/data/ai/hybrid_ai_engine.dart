@@ -1,0 +1,68 @@
+import 'package:flutter/foundation.dart';
+
+import '../../domain/models.dart';
+import '../../domain/services.dart';
+
+/// Routes each task to the best runtime available on this device, per the
+/// "AI runtime" row of docs/architecture.html:
+///
+/// * Flutter Web: Gemini Nano in compatible Chrome for photo + text.
+/// * Flutter iOS: Gemini cloud for photos, Apple Foundation Models for text.
+/// * Gemini cloud: fallback everywhere (separate Firebase AI Logic quota).
+class HybridAiEngine implements AiEngine {
+  HybridAiEngine({required this.onDevice, required this.cloud});
+
+  final AiEngine? onDevice;
+  final AiEngine cloud;
+
+  /// Id of the runtime that served the most recent call.
+  String _last = '';
+
+  @override
+  String get id => _last.isEmpty ? cloud.id : _last;
+
+  @override
+  Future<bool> get supportsImage async => true;
+
+  @override
+  Future<bool> get supportsText async => true;
+
+  Future<T> _route<T>(Future<bool> Function(AiEngine) can, Future<T> Function(AiEngine) run) async {
+    final local = onDevice;
+    if (local != null && await can(local)) {
+      try {
+        final r = await run(local);
+        _last = local.id;
+        return r;
+      } catch (e) {
+        // On-device models can be evicted or fail on odd inputs; the cloud
+        // path is the documented fallback.
+        debugPrint('On-device ${local.id} failed, using ${cloud.id}: $e');
+      }
+    }
+    final r = await run(cloud);
+    _last = cloud.id;
+    return r;
+  }
+
+  @override
+  Future<List<DamageFinding>> detectDamage(Uint8List jpeg) =>
+      _route((e) => e.supportsImage, (e) => e.detectDamage(jpeg));
+
+  @override
+  Future<String> chat({required String report, required List<ChatTurn> history, required String question}) =>
+      _route((e) => e.supportsText, (e) => e.chat(report: report, history: history, question: question));
+
+  @override
+  Future<String> writeGuidance({
+    required DamageType type,
+    required String component,
+    required ObjectMaterial material,
+    required Severity severity,
+    required List<GuidanceExcerpt> excerpts,
+  }) => _route(
+    (e) => e.supportsText,
+    (e) =>
+        e.writeGuidance(type: type, component: component, material: material, severity: severity, excerpts: excerpts),
+  );
+}
