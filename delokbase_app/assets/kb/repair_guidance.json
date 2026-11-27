@@ -1,0 +1,110 @@
+{
+  "corpus": "DelokBase sample repair corpus v0.3",
+  "note": "Sample corpus for development. Replace it with excerpts from the maintenance guidelines your organization uses.",
+  "excerpts": [
+    {
+      "id": "kb-crack-01",
+      "source": "KB-DB §2.1",
+      "title": "Classifying cracks",
+      "damageTypes": ["crack"],
+      "keywords": ["width", "hairline", "structural", "shrinkage", "concrete", "masonry", "glass", "plastic"],
+      "text": "Measure crack width with a crack gauge and note its length and pattern. In concrete or masonry, cracks under 0.3 mm in non-load-bearing parts are usually shrinkage and only need monitoring. Wider, growing, or diagonal cracks near supports need an engineer's assessment. Any crack in glass or in a pressurized plastic part means the part is replaced, not repaired."
+    },
+    {
+      "id": "kb-crack-02",
+      "source": "KB-DB §2.3",
+      "title": "Epoxy injection procedure",
+      "damageTypes": ["crack"],
+      "keywords": ["injection", "epoxy", "port", "sealing", "concrete"],
+      "text": "Blow the crack clean with compressed air, fit injection ports every 20 to 30 cm, and seal the crack surface with epoxy paste. Inject from the lowest port upward until resin appears at the next port. Let it cure per the product data sheet before removing the ports."
+    },
+    {
+      "id": "kb-spall-01",
+      "source": "KB-DB §3.1",
+      "title": "Repairing spalled or chipped surfaces",
+      "damageTypes": ["spalling", "exposed_rebar"],
+      "keywords": ["mortar", "polymer", "break out", "cover", "patching", "concrete", "masonry", "brick"],
+      "text": "Remove loose material back to sound substrate, and at least 20 mm behind any exposed reinforcement. Square-cut the repair edges to 10 mm deep. Pre-wet cementitious substrates, apply a bonding agent, and fill with a compatible repair mortar in layers of at most 25 mm. For brick, replace units that have lost more than a third of their face."
+    },
+    {
+      "id": "kb-rebar-01",
+      "source": "KB-DB §3.4",
+      "title": "Treating exposed reinforcement",
+      "damageTypes": ["exposed_rebar", "corrosion"],
+      "keywords": ["rust", "inhibitor", "section loss", "lap splice", "rebar"],
+      "text": "Clean the bars to Sa 2½, or wire-brush them to bright metal. Where section loss exceeds 20%, add new bars with lap lengths per the design. Coat with a cementitious anti-corrosion primer before patching."
+    },
+    {
+      "id": "kb-corr-01",
+      "source": "KB-DB §4.1",
+      "title": "Corrosion of metal parts",
+      "damageTypes": ["corrosion"],
+      "keywords": ["sandblasting", "paint", "zinc", "bolt", "pipe", "tank", "steel", "metal", "pitting"],
+      "text": "For surface rust, blast-clean to Sa 2½ (or power-tool clean to St 3 on small areas) and apply a primer and topcoat system suited to the environment. For pitting or wall-thickness loss over 10%, measure the remaining thickness; pipes, tanks, and pressure parts below their minimum thickness are taken out of service until assessed."
+    },
+    {
+      "id": "kb-coat-01",
+      "source": "KB-DB §4.3",
+      "title": "Coating failure",
+      "damageTypes": ["coating_failure"],
+      "keywords": ["paint", "blistering", "peeling", "chalking", "adhesion", "recoat"],
+      "text": "Identify the failure mode first: blistering points to moisture or contamination under the film, peeling to poor adhesion, chalking to UV ageing. Remove all poorly bonded coating, feather the edges, clean and dry the substrate, then apply a compatible system. Check adhesion with a cross-cut or pull-off test before recoating large areas."
+    },
+    {
+      "id": "kb-delam-01",
+      "source": "KB-DB §4.5",
+      "title": "Delamination",
+      "damageTypes": ["delamination"],
+      "keywords": ["hollow", "sounding", "debonding", "overlay", "composite", "tile", "render"],
+      "text": "Map delaminated areas by hammer sounding or chain drag; hollow-sounding zones are debonded. Small areas can be re-bonded by resin injection. Larger areas of render, tile, or overlay are cut out and replaced. In composites, delamination larger than the maker's limit needs a structural repair or replacement."
+    },
+    {
+      "id": "kb-wear-01",
+      "source": "KB-DB §5.1",
+      "title": "Wear and abrasion",
+      "damageTypes": ["wear"],
+      "keywords": ["abrasion", "erosion", "resurfacing", "floor", "asphalt", "rutting", "worn"],
+      "text": "Measure the depth of wear against the original thickness. Surface wear under 5 mm is treated with a hardener or wear coat. Deeper loss on floors or pavements is milled and resurfaced; on asphalt, ruts over 15 mm are filled or the layer is replaced. Find and reduce the cause (traffic, flow, grit) to slow recurrence."
+    },
+    {
+      "id": "kb-moist-01",
+      "source": "KB-DB §5.4",
+      "title": "Moisture, leaks, and staining",
+      "damageTypes": ["moisture"],
+      "keywords": ["leak", "water", "efflorescence", "damp", "seal", "waterproofing", "stain", "roof"],
+      "text": "Trace water to its source before treating the symptom: failed sealants, blocked drainage, cracks, or condensation. Seal joints and cracks, restore drainage, then apply waterproofing to the wet side where possible. Efflorescence is brushed off dry once the leak is stopped. Persistent damp in timber or near reinforcement raises the priority."
+    },
+    {
+      "id": "kb-decay-01",
+      "source": "KB-DB §6.1",
+      "title": "Timber rot and decay",
+      "damageTypes": ["decay"],
+      "keywords": ["rot", "fungus", "termite", "timber", "wood", "soft", "probe"],
+      "text": "Probe suspect timber with an awl: soft or crumbly wood is decayed. Cut decayed sections back to sound timber plus a margin, replace them with treated timber of the same grade, and treat surrounding wood with preservative. Remove the moisture source, or decay will return. Insect damage needs treatment by a specialist."
+    },
+    {
+      "id": "kb-deform-01",
+      "source": "KB-DB §7.1",
+      "title": "Deflection and deformation",
+      "damageTypes": ["deformation"],
+      "keywords": ["deflection", "tilt", "settlement", "dent", "buckling", "survey", "bent"],
+      "text": "Excessive deflection, tilting, buckling, or settlement points to overload or a support problem. Measure it and compare with earlier records or tolerances. Dents in pipes and tanks are assessed for depth and location against welds. Restrict use until an engineer sets out the repair or strengthening."
+    },
+    {
+      "id": "kb-break-01",
+      "source": "KB-DB §7.4",
+      "title": "Broken or missing parts",
+      "damageTypes": ["breakage"],
+      "keywords": ["broken", "missing", "fracture", "replace", "fastener", "bolt", "glass", "panel"],
+      "text": "Make the area safe first: barrier off broken glass, sharp edges, or loose parts that could fall. Replace broken or missing parts with like-for-like components and check the fixings around them. A fracture in a load-bearing part is escalated to an engineer before replacement."
+    },
+    {
+      "id": "kb-general-01",
+      "source": "KB-DB §1.2",
+      "title": "Prioritizing repairs",
+      "damageTypes": ["crack", "spalling", "exposed_rebar", "corrosion", "coating_failure", "delamination", "wear", "moisture", "decay", "deformation", "breakage", "other"],
+      "keywords": ["priority", "critical", "restriction", "urgent", "safety"],
+      "text": "Critical damage that threatens safety (fractured load-bearing parts, falling hazards, leaks from pressurized equipment) is handled at once with use restrictions. Severe damage is scheduled in the current year's maintenance budget; minor damage is monitored at the next inspection."
+    }
+  ]
+}
