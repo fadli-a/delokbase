@@ -1,0 +1,157 @@
+const {createHash, randomUUID} = require('node:crypto');
+const {isDeepStrictEqual} = require('node:util');
+const {initializeApp} = require('firebase-admin/app');
+const {getFirestore, Timestamp} = require('firebase-admin/firestore');
+const {HttpsError, onCall} = require('firebase-functions/v2/https');
+const {onObjectFinalized} = require('firebase-functions/v2/storage');
+const {defineString} = require('firebase-functions/params');
+const schema = require('./schema');
+const {estimateCost} = require('./costing');
+
+initializeApp();
+const db = getFirestore();
+const region = defineString('DELOK_FUNCTIONS_REGION', {default: 'asia-southeast2'});
+const storageRegion = defineString('DELOK_STORAGE_REGION', {default: 'asia-southeast2'});
+const windowMs = 10 * 60_000;
+const limitPerWindow = 5;
+const leaseMs = 15 * 60_000;
+
+function callable(input, handle) {
+  return onCall({region, enforceAppCheck: true}, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in to access inspections.');
+    const parsed = input.safeParse(request.data);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      throw new HttpsError('invalid-argument', `Invalid ${issue.path.join('.')}: ${issue.message}`);
+    }
+    return handle(request.auth.uid, parsed.data);
+  });
+}
+
+function owned(input, handle) {
+  return callable(input, (uid, data) => db.runTransaction(async tx => {
+    const ref = db.collection('inspections').doc(data.inspectionId);
+    const inspection = (await tx.get(ref)).data();
+    if (!inspection || inspection.ownerUid !== uid) throw new HttpsError('not-found', 'Inspection not found.');
+    return handle(tx, ref, inspection, data);
+  }));
+}
+
+exports.beginInspection = callable(schema.start, async (uid, {requestId, ...form}) => {
+  const id = createHash('sha256').update(JSON.stringify([uid, requestId])).digest('hex');
+  const ref = db.collection('inspections').doc(id);
+  const quota = db.collection('inspectionQuotas').doc(uid);
+  return db.runTransaction(async tx => {
+    const existing = await tx.get(ref);
+    if (existing.exists) return {inspectionId: id};
+    const now = Date.now();
+    const starts = ((await tx.get(quota)).get('starts') || []).filter(t => t > now - windowMs);
+    if (starts.length >= limitPerWindow) {
+      throw new HttpsError('resource-exhausted', 'Inspection limit reached.', {retryAfterMs: starts[0] + windowMs - now});
+    }
+    tx.set(quota, {starts: [...starts, now]});
+    tx.create(ref, {
+      ...form, ownerUid: uid, status: 'awaiting_upload', createdAt: Timestamp.fromMillis(now),
+      photoSlots: Array.from({length: form.photoCount}, (_, i) => String(i)),
+      uploadedSlots: [],
+    });
+    return {inspectionId: id};
+  });
+});
+
+// Storage delivers finalized events at least once and may reorder them.
+exports.inspectionFileFinalized = onObjectFinalized({region: storageRegion, retry: true}, async event => {
+  const path = event.data.name || '';
+  const match = /^inspections\/([^/]+)\/([^/]+)\/(?:photos\/(\d+)|(report\.pdf))$/.exec(path);
+  if (!match) return;
+  const [, uid, id, slot, report] = match;
+  const ref = db.collection('inspections').doc(id);
+  await db.runTransaction(async tx => {
+    const i = (await tx.get(ref)).data();
+    if (!i || i.ownerUid !== uid) return;
+    if (report) {
+      if (i.status === 'report_pending' && event.data.contentType === 'application/pdf') {
+        tx.update(ref, {status: 'reported', reportPath: path});
+      }
+      return;
+    }
+    if (i.status !== 'awaiting_upload' || !i.photoSlots.includes(slot) || i.uploadedSlots.includes(slot)) return;
+    const uploadedSlots = [...i.uploadedSlots, slot];
+    if (uploadedSlots.length < i.photoCount) {
+      tx.update(ref, {uploadedSlots});
+      return;
+    }
+    tx.create(db.collection('detectionJobs').doc(id), {state: 'queued'});
+    tx.update(ref, {uploadedSlots, status: 'queued'});
+  });
+});
+
+const jobFor = ref => db.collection('detectionJobs').doc(ref.id);
+const leaseError = () => new HttpsError('failed-precondition', 'Another client holds the lease or it expired.', {reason: 'lease'});
+
+exports.claimDetection = owned(schema.inspection, async (tx, ref, i) => {
+  const job = jobFor(ref);
+  const current = (await tx.get(job)).data();
+  if (!current || !['queued','detecting'].includes(i.status)) throw leaseError();
+  if (i.status === 'detecting' && current.expiresAtMs > Date.now()) throw leaseError();
+  const lease = {leaseId: randomUUID(), expiresAtMs: Date.now() + leaseMs};
+  tx.set(job, {state: 'detecting', ...lease});
+  tx.update(ref, {status: 'detecting'});
+  return lease;
+});
+
+exports.releaseDetection = owned(schema.lease, async (tx, ref, i, {leaseId}) => {
+  const job = jobFor(ref);
+  const current = (await tx.get(job)).data();
+  if (i.status === 'detecting' && current?.leaseId === leaseId) {
+    tx.set(job, {state: 'queued'});
+    tx.update(ref, {status: 'queued'});
+  }
+  return {};
+});
+
+exports.completeDetection = owned(schema.finish, async (tx, ref, i, {leaseId, detection}) => {
+  const job = jobFor(ref);
+  const current = (await tx.get(job)).data();
+  if (current?.state === 'done' && current.leaseId === leaseId) return {};
+  if (i.status !== 'detecting' || current?.leaseId !== leaseId || current.expiresAtMs <= Date.now()) throw leaseError();
+  if (detection.findings.some(f => f.photoIndex >= i.photoCount)) {
+    throw new HttpsError('invalid-argument', 'Finding refers to a missing photo.');
+  }
+  tx.set(job, {state: 'done', leaseId});
+  tx.update(ref, {status: 'review_ready', detection: {...detection, at: new Date().toISOString()}});
+  return {};
+});
+
+exports.saveGuidance = owned(schema.guidance, async (tx, ref, i, {guidance}) => {
+  if (isDeepStrictEqual(i.guidance, guidance)) return {};
+  if (i.status !== 'review_ready') throw new HttpsError('failed-precondition', 'Guidance is only editable during review.');
+  tx.update(ref, {guidance});
+  return {};
+});
+
+exports.prepareReport = owned(schema.prepare, async (tx, ref, i, {review, rateVersion}) => {
+  if (['report_pending','reported'].includes(i.status)) {
+    if (isDeepStrictEqual(review, i.review) && (rateVersion || 'not-applicable') === i.estimate.rateVersion) {
+      return {estimate: i.estimate};
+    }
+    throw new HttpsError('failed-precondition', 'The approved inspection has already been frozen.');
+  }
+  if (i.status !== 'review_ready') throw new HttpsError('failed-precondition', 'Review the detection before preparing a report.');
+  let estimate;
+  if (!review && !rateVersion && i.detection.findings.length === 0) {
+    estimate = {rateVersion: 'not-applicable', currency: i.currency, lines: [], fees: {}, subtotal: 0, total: 0};
+  } else {
+    if (!review || !rateVersion || review.measurement.photoIndex >= i.photoCount) {
+      throw new HttpsError('invalid-argument', 'A measured review and a matching rate card are required.');
+    }
+    const collection = rateVersion.startsWith('personal-')
+      ? db.collection('users').doc(i.ownerUid).collection('rateCards')
+      : db.collection('rateCards');
+    const card = await tx.get(collection.doc(`${rateVersion}:${i.currency}`));
+    if (!card.exists) throw new HttpsError('not-found', 'Rate card not found.');
+    estimate = estimateCost(card.data(), rateVersion, i.currency, review, i.additionalCosts);
+  }
+  tx.update(ref, {review, estimate, status: 'report_pending'});
+  return {estimate};
+});
