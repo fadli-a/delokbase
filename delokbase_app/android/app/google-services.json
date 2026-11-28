@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "975328050443",
+    "project_id": "delokbase",
+    "storage_bucket": "delokbase.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:975328050443:android:3f6e303a11f4af98e0360e",
+        "android_client_info": {
+          "package_name": "com.delokbase.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCVKhDQM7cXqVNeLHHU_PCQcKHW2aBQ47c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:975328050443:android:73bc0089e74a374ae0360e",
+        "android_client_info": {
+          "package_name": "com.example.delokbase_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCVKhDQM7cXqVNeLHHU_PCQcKHW2aBQ47c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

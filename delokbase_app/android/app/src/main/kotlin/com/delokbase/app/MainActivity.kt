@@ -1,4 +1,4 @@
-package com.example.delokbase_app
+package com.delokbase.app
 
 import io.flutter.embedding.android.FlutterActivity
 

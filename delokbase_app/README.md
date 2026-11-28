@@ -19,7 +19,7 @@ supaya alur bisa dicoba tanpa kamera.
 
 Mode **firebase** butuh tiga hal:
 
-1. `flutterfire configure --platforms=web,ios --out=lib/data/firebase/firebase_options.dart`
+1. `flutterfire configure --project=delokbase --platforms=web,android,ios --android-package-name=com.delokbase.app --ios-bundle-id=com.delokbase.app`
 2. Deploy backend di [../firebase](../firebase) (`firebase deploy`)
 3. Untuk web rilis: `--dart-define=DELOK_RECAPTCHA_SITE_KEY=…`. Saat debug dipakai App Check debug provider.
 
