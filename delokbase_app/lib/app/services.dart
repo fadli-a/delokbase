@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/util/format.dart';
@@ -7,7 +6,7 @@ import '../data/ai/hybrid_ai_engine.dart';
 import '../data/ai/on_device_engine.dart';
 import '../data/catalog/firestore_catalog.dart';
 import '../data/firebase/firebase_backend.dart';
-import '../data/firebase/firebase_bootstrap.dart';
+import '../data/firebase/auth_service.dart';
 import '../data/firebase/gemini_cloud_engine.dart';
 import '../data/rag/local_guidance_retriever.dart';
 import '../domain/cost_calculator.dart';
@@ -20,12 +19,20 @@ class AppServices extends ChangeNotifier {
     required this.guidance,
     required List<RateCard> rateCards,
     this.catalog,
+    this.auth,
   }) : _rateCards = _byCurrency(rateCards);
 
   final InspectionBackend backend;
   final AiEngine ai;
   final GuidanceRetriever guidance;
   final FirestoreCatalog? catalog;
+
+  /// Signed-in account; null in widget tests.
+  final AuthService? auth;
+
+  Future<void> signOut() async {
+    await auth?.signOut();
+  }
   Map<String, RateCard> _rateCards;
 
   static Map<String, RateCard> _byCurrency(List<RateCard> cards) =>
@@ -57,12 +64,9 @@ class AppServices extends ChangeNotifier {
       rateCards[currency] ??
       (throw StateError('No rate card is available for $currency.'));
 
-  static Future<AppServices> create() async {
-    await bootstrapFirebase();
-    final catalog = FirestoreCatalog(
-      FirebaseFirestore.instance,
-      FirebaseAuth.instance.currentUser!.uid,
-    );
+  /// Services for the signed-in [uid]. Firebase is already initialized.
+  static Future<AppServices> create(String uid, {required AuthService auth}) async {
+    final catalog = FirestoreCatalog(FirebaseFirestore.instance, uid);
     return AppServices(
       backend: FirebaseBackend(),
       ai: HybridAiEngine(
@@ -72,6 +76,7 @@ class AppServices extends ChangeNotifier {
       guidance: LocalGuidanceRetriever(catalog.loadGuidance),
       rateCards: await catalog.loadRateCards(),
       catalog: catalog,
+      auth: auth,
     );
   }
 }

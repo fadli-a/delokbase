@@ -12,7 +12,7 @@ import '../../core/telemetry.dart';
 import 'firebase_options.dart';
 
 /// Initializes Firebase, App Check (every callable and AI Logic request is
-/// attested), Analytics, Crashlytics, and an authenticated user.
+/// attested), Analytics and Crashlytics. Signing in is the auth gate's job.
 Future<void> bootstrapFirebase() async {
   if (Firebase.apps.isEmpty) {
     await Firebase.initializeApp(
@@ -50,10 +50,6 @@ Future<void> bootstrapFirebase() async {
   }
 
   await Telemetry.init();
-
-  // A Firebase anonymous account keeps inspections private without a sign-up form.
-  final auth = FirebaseAuth.instance;
-  if (auth.currentUser == null) await auth.signInAnonymously();
 }
 
 const functionsRegion = String.fromEnvironment(

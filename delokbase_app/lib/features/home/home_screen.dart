@@ -433,6 +433,107 @@ class _NavBar extends StatelessWidget {
             size: DsButtonSize.sm,
             onPressed: onTheme,
           ),
+          if (ServicesScope.of(context).auth?.user != null) ...[
+            const SizedBox(width: DsSpace.s2),
+            DsIconButton(
+              icon: DsIcons.user,
+              tooltip: 'Account',
+              size: DsButtonSize.sm,
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                useSafeArea: true,
+                builder: (_) => _AccountSheet(services: ServicesScope.of(context)),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Who is signed in, and a way out.
+class _AccountSheet extends StatefulWidget {
+  const _AccountSheet({required this.services});
+  final AppServices services;
+
+  @override
+  State<_AccountSheet> createState() => _AccountSheetState();
+}
+
+class _AccountSheetState extends State<_AccountSheet> {
+  bool _busy = false;
+  bool _sent = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ds;
+    final user = widget.services.auth?.user;
+    final name = user?.displayName?.trim();
+    final email = user?.email ?? '';
+    final google = user?.providerData.any((p) => p.providerId == 'google.com') ?? false;
+    return Padding(
+      padding: const EdgeInsets.all(DsSpace.s6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              DsAvatar(icon: DsIcons.user, color: DsAccent.blue, size: 48),
+              const SizedBox(width: DsSpace.s3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name == null || name.isEmpty ? 'Inspector' : name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DsText.bodyStrong.copyWith(color: c.textStrong),
+                    ),
+                    Text(
+                      email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DsText.small.copyWith(color: c.textSubtle, fontWeight: FontWeight.w400),
+                    ),
+                  ],
+                ),
+              ),
+              if (google) const DsBadge('Google'),
+            ],
+          ),
+          if (user != null && !user.emailVerified && !google) ...[
+            const SizedBox(height: DsSpace.s4),
+            DsButton(
+              label: _sent ? 'Verification email sent' : 'Resend verification email',
+              icon: DsIcons.mail,
+              variant: DsButtonVariant.secondary,
+              block: true,
+              onPressed: _sent
+                  ? null
+                  : () async {
+                      await user.sendEmailVerification();
+                      if (mounted) setState(() => _sent = true);
+                    },
+            ),
+          ],
+          const SizedBox(height: DsSpace.s4),
+          DsButton(
+            label: 'Sign out',
+            icon: DsIcons.logout,
+            variant: DsButtonVariant.danger,
+            block: true,
+            loading: _busy,
+            onPressed: _busy
+                ? null
+                : () async {
+                    setState(() => _busy = true);
+                    Navigator.of(context).pop();
+                    await widget.services.signOut();
+                  },
+          ),
         ],
       ),
     );
