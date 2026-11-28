@@ -12,7 +12,20 @@
           "package_name": "com.delokbase.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "975328050443-bgctmpasds7e9t28rv9nc840eqi9qigt.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.delokbase.app",
+            "certificate_hash": "2de678e5b707a094e8d3d1eda5fbed923dc25daa"
+          }
+        },
+        {
+          "client_id": "975328050443-h2o601f899v0rdvaib7mgeo0bpm1lin4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCVKhDQM7cXqVNeLHHU_PCQcKHW2aBQ47c"
@@ -20,26 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:975328050443:android:73bc0089e74a374ae0360e",
-        "android_client_info": {
-          "package_name": "com.example.delokbase_app"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyCVKhDQM7cXqVNeLHHU_PCQcKHW2aBQ47c"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "975328050443-h2o601f899v0rdvaib7mgeo0bpm1lin4.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "975328050443-3ioobpag4dpkveva5v24timel6f7l2dd.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.delokbase.app"
+              }
+            }
+          ]
         }
       }
     }

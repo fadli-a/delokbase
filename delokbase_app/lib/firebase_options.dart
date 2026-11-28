@@ -64,6 +64,7 @@ class DefaultFirebaseOptions {
     projectId: 'delokbase',
     storageBucket: 'delokbase.firebasestorage.app',
     iosBundleId: 'com.delokbase.app',
+    iosClientId: '975328050443-3ioobpag4dpkveva5v24timel6f7l2dd.apps.googleusercontent.com',
   );
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyCayiJZc3tlYftzQgXgfFkkFfU10QosAdU',
@@ -72,6 +73,7 @@ class DefaultFirebaseOptions {
     projectId: 'delokbase',
     storageBucket: 'delokbase.firebasestorage.app',
     iosBundleId: 'com.delokbase.app',
+    iosClientId: '975328050443-3ioobpag4dpkveva5v24timel6f7l2dd.apps.googleusercontent.com',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
