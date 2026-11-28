@@ -1,0 +1,80 @@
+{
+  "version": "2026-11",
+  "currency": "IDR",
+  "minorUnits": 0,
+  "note": "Sample rate card. Replace with official unit rates before using it for budgets.",
+  "items": {
+    "crack": {
+      "label": "Crack repair (injection / sealing)",
+      "unit": "m",
+      "unitRate": 450000
+    },
+    "spalling": {
+      "label": "Surface patch repair",
+      "unit": "m2",
+      "unitRate": 1850000
+    },
+    "exposed_rebar": {
+      "label": "Reinforcement treatment & patching",
+      "unit": "m2",
+      "unitRate": 2400000
+    },
+    "corrosion": {
+      "label": "Rust removal & protective coating",
+      "unit": "m2",
+      "unitRate": 650000
+    },
+    "coating_failure": {
+      "label": "Surface preparation & recoating",
+      "unit": "m2",
+      "unitRate": 350000
+    },
+    "delamination": {
+      "label": "Re-bonding or overlay replacement",
+      "unit": "m2",
+      "unitRate": 900000
+    },
+    "wear": {
+      "label": "Resurfacing / wear coat",
+      "unit": "m2",
+      "unitRate": 550000
+    },
+    "moisture": {
+      "label": "Leak sealing & waterproofing",
+      "unit": "m2",
+      "unitRate": 400000
+    },
+    "decay": {
+      "label": "Replace decayed section",
+      "unit": "m2",
+      "unitRate": 1500000
+    },
+    "deformation": {
+      "label": "Engineering assessment & strengthening",
+      "unit": "m2",
+      "unitRate": 3500000
+    },
+    "breakage": {
+      "label": "Replace broken or missing part",
+      "unit": "unit",
+      "unitRate": 2500000
+    },
+    "other": {
+      "label": "General repair",
+      "unit": "m2",
+      "unitRate": 1000000
+    }
+  },
+  "severityFactor": {
+    "minor": 0.8,
+    "moderate": 1.0,
+    "severe": 1.35,
+    "critical": 1.75
+  },
+  "fees": {
+    "mobilization": 2500000,
+    "overheadPct": 0.1,
+    "taxPct": 0.11,
+    "taxLabel": "VAT"
+  }
+}

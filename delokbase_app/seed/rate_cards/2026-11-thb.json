@@ -1,0 +1,80 @@
+{
+  "version": "2026-11",
+  "currency": "THB",
+  "minorUnits": 2,
+  "note": "Sample THB rate card derived from the USD sample. Thailand VAT. Replace with official unit rates before budgeting.",
+  "items": {
+    "crack": {
+      "label": "Crack repair (injection / sealing)",
+      "unit": "m",
+      "unitRate": 1000
+    },
+    "spalling": {
+      "label": "Surface patch repair",
+      "unit": "m2",
+      "unitRate": 4200
+    },
+    "exposed_rebar": {
+      "label": "Reinforcement treatment & patching",
+      "unit": "m2",
+      "unitRate": 5600
+    },
+    "corrosion": {
+      "label": "Rust removal & protective coating",
+      "unit": "m2",
+      "unitRate": 1600
+    },
+    "coating_failure": {
+      "label": "Surface preparation & recoating",
+      "unit": "m2",
+      "unitRate": 880
+    },
+    "delamination": {
+      "label": "Re-bonding or overlay replacement",
+      "unit": "m2",
+      "unitRate": 2100
+    },
+    "wear": {
+      "label": "Resurfacing / wear coat",
+      "unit": "m2",
+      "unitRate": 1300
+    },
+    "moisture": {
+      "label": "Leak sealing & waterproofing",
+      "unit": "m2",
+      "unitRate": 980
+    },
+    "decay": {
+      "label": "Replace decayed section",
+      "unit": "m2",
+      "unitRate": 3500
+    },
+    "deformation": {
+      "label": "Engineering assessment & strengthening",
+      "unit": "m2",
+      "unitRate": 8000
+    },
+    "breakage": {
+      "label": "Replace broken or missing part",
+      "unit": "unit",
+      "unitRate": 5800
+    },
+    "other": {
+      "label": "General repair",
+      "unit": "m2",
+      "unitRate": 2300
+    }
+  },
+  "severityFactor": {
+    "minor": 0.8,
+    "moderate": 1.0,
+    "severe": 1.35,
+    "critical": 1.75
+  },
+  "fees": {
+    "mobilization": 5800,
+    "overheadPct": 0.1,
+    "taxPct": 0.07,
+    "taxLabel": "VAT"
+  }
+}

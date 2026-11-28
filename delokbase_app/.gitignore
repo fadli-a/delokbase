@@ -49,3 +49,6 @@ app.*.map.json
 
 # Firebase CLI deploy cache
 .firebase/
+
+# Service account keys for seeding (never commit)
+*service-account*.json

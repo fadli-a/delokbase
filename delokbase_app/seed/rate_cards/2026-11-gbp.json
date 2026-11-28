@@ -1,0 +1,80 @@
+{
+  "version": "2026-11",
+  "currency": "GBP",
+  "minorUnits": 2,
+  "note": "Sample GBP rate card derived from the USD sample. UK standard VAT rate. Replace with official unit rates before budgeting.",
+  "items": {
+    "crack": {
+      "label": "Crack repair (injection / sealing)",
+      "unit": "m",
+      "unitRate": 24
+    },
+    "spalling": {
+      "label": "Surface patch repair",
+      "unit": "m2",
+      "unitRate": 95
+    },
+    "exposed_rebar": {
+      "label": "Reinforcement treatment & patching",
+      "unit": "m2",
+      "unitRate": 130
+    },
+    "corrosion": {
+      "label": "Rust removal & protective coating",
+      "unit": "m2",
+      "unitRate": 36
+    },
+    "coating_failure": {
+      "label": "Surface preparation & recoating",
+      "unit": "m2",
+      "unitRate": 20
+    },
+    "delamination": {
+      "label": "Re-bonding or overlay replacement",
+      "unit": "m2",
+      "unitRate": 47
+    },
+    "wear": {
+      "label": "Resurfacing / wear coat",
+      "unit": "m2",
+      "unitRate": 30
+    },
+    "moisture": {
+      "label": "Leak sealing & waterproofing",
+      "unit": "m2",
+      "unitRate": 22
+    },
+    "decay": {
+      "label": "Replace decayed section",
+      "unit": "m2",
+      "unitRate": 79
+    },
+    "deformation": {
+      "label": "Engineering assessment & strengthening",
+      "unit": "m2",
+      "unitRate": 180
+    },
+    "breakage": {
+      "label": "Replace broken or missing part",
+      "unit": "unit",
+      "unitRate": 130
+    },
+    "other": {
+      "label": "General repair",
+      "unit": "m2",
+      "unitRate": 51
+    }
+  },
+  "severityFactor": {
+    "minor": 0.8,
+    "moderate": 1.0,
+    "severe": 1.35,
+    "critical": 1.75
+  },
+  "fees": {
+    "mobilization": 130,
+    "overheadPct": 0.1,
+    "taxPct": 0.2,
+    "taxLabel": "VAT"
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "version": "2026-11",
+  "currency": "EUR",
+  "minorUnits": 2,
+  "note": "Sample EUR rate card derived from the USD sample. VAT differs per euro-area country (17–27%); 20% is a placeholder. Replace with official unit rates before budgeting.",
+  "items": {
+    "crack": {
+      "label": "Crack repair (injection / sealing)",
+      "unit": "m",
+      "unitRate": 28
+    },
+    "spalling": {
+      "label": "Surface patch repair",
+      "unit": "m2",
+      "unitRate": 110
+    },
+    "exposed_rebar": {
+      "label": "Reinforcement treatment & patching",
+      "unit": "m2",
+      "unitRate": 150
+    },
+    "corrosion": {
+      "label": "Rust removal & protective coating",
+      "unit": "m2",
+      "unitRate": 41
+    },
+    "coating_failure": {
+      "label": "Surface preparation & recoating",
+      "unit": "m2",
+      "unitRate": 23
+    },
+    "delamination": {
+      "label": "Re-bonding or overlay replacement",
+      "unit": "m2",
+      "unitRate": 55
+    },
+    "wear": {
+      "label": "Resurfacing / wear coat",
+      "unit": "m2",
+      "unitRate": 35
+    },
+    "moisture": {
+      "label": "Leak sealing & waterproofing",
+      "unit": "m2",
+      "unitRate": 26
+    },
+    "decay": {
+      "label": "Replace decayed section",
+      "unit": "m2",
+      "unitRate": 92
+    },
+    "deformation": {
+      "label": "Engineering assessment & strengthening",
+      "unit": "m2",
+      "unitRate": 210
+    },
+    "breakage": {
+      "label": "Replace broken or missing part",
+      "unit": "unit",
+      "unitRate": 150
+    },
+    "other": {
+      "label": "General repair",
+      "unit": "m2",
+      "unitRate": 60
+    }
+  },
+  "severityFactor": {
+    "minor": 0.8,
+    "moderate": 1.0,
+    "severe": 1.35,
+    "critical": 1.75
+  },
+  "fees": {
+    "mobilization": 150,
+    "overheadPct": 0.1,
+    "taxPct": 0.2,
+    "taxLabel": "VAT"
+  }
+}

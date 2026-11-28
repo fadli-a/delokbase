@@ -1,0 +1,80 @@
+{
+  "version": "2026-11",
+  "currency": "USD",
+  "minorUnits": 2,
+  "note": "Sample USD rate card. Sales tax varies by state, so it is 0 here; replace with official unit rates before budgeting.",
+  "items": {
+    "crack": {
+      "label": "Crack repair (injection / sealing)",
+      "unit": "m",
+      "unitRate": 30
+    },
+    "spalling": {
+      "label": "Surface patch repair",
+      "unit": "m2",
+      "unitRate": 120
+    },
+    "exposed_rebar": {
+      "label": "Reinforcement treatment & patching",
+      "unit": "m2",
+      "unitRate": 160
+    },
+    "corrosion": {
+      "label": "Rust removal & protective coating",
+      "unit": "m2",
+      "unitRate": 45
+    },
+    "coating_failure": {
+      "label": "Surface preparation & recoating",
+      "unit": "m2",
+      "unitRate": 25
+    },
+    "delamination": {
+      "label": "Re-bonding or overlay replacement",
+      "unit": "m2",
+      "unitRate": 60
+    },
+    "wear": {
+      "label": "Resurfacing / wear coat",
+      "unit": "m2",
+      "unitRate": 38
+    },
+    "moisture": {
+      "label": "Leak sealing & waterproofing",
+      "unit": "m2",
+      "unitRate": 28
+    },
+    "decay": {
+      "label": "Replace decayed section",
+      "unit": "m2",
+      "unitRate": 100
+    },
+    "deformation": {
+      "label": "Engineering assessment & strengthening",
+      "unit": "m2",
+      "unitRate": 230
+    },
+    "breakage": {
+      "label": "Replace broken or missing part",
+      "unit": "unit",
+      "unitRate": 165
+    },
+    "other": {
+      "label": "General repair",
+      "unit": "m2",
+      "unitRate": 65
+    }
+  },
+  "severityFactor": {
+    "minor": 0.8,
+    "moderate": 1.0,
+    "severe": 1.35,
+    "critical": 1.75
+  },
+  "fees": {
+    "mobilization": 165,
+    "overheadPct": 0.1,
+    "taxPct": 0.0,
+    "taxLabel": "Sales tax"
+  }
+}
