@@ -3,6 +3,8 @@ service firebase.storage {
   match /b/{bucket}/o {
     match /inspections/{uid}/{id} {
       function owner() { return request.auth != null && request.auth.uid == uid; }
+      // Cross-service read: the Storage service agent needs the
+      // firebaserules.firestoreServiceAgent role (granted by `firebase deploy`).
       function inspection() {
         return firestore.get(/databases/(default)/documents/inspections/$(id)).data;
       }
