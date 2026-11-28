@@ -1,0 +1,47 @@
+import 'dart:typed_data';
+
+import '../../domain/models.dart';
+import '../../domain/services.dart';
+import 'prompts.dart';
+
+/// Uses the same single-turn prompts for each platform's local runtime.
+abstract class LocalPromptEngine implements AiEngine {
+  Future<String> generate(String prompt, {Uint8List? photo});
+
+  @override
+  Future<List<DamageFinding>> detectDamage(Uint8List jpeg) async =>
+      AiPrompts.parseFindings(
+        await generate(AiPrompts.detectionInstruction, photo: jpeg),
+      );
+
+  @override
+  Future<String> chat({
+    required String report,
+    required List<ChatTurn> history,
+    required String question,
+  }) => generate(
+    '${AiPrompts.chatSystem(report)}\n${AiPrompts.chatTranscript(history, question)}',
+  );
+
+  @override
+  Future<String> writeGuidance({
+    required DamageType type,
+    required String component,
+    required ObjectMaterial material,
+    required Severity severity,
+    required List<GuidanceExcerpt> excerpts,
+  }) => generate(
+    AiPrompts.guidancePrompt(
+      type: type,
+      component: component,
+      material: material,
+      severity: severity,
+      excerpts: excerpts,
+    ),
+  );
+}
+
+const cloudModelName = String.fromEnvironment(
+  'DELOK_GEMINI_MODEL',
+  defaultValue: 'gemini-3.5-flash-lite',
+);

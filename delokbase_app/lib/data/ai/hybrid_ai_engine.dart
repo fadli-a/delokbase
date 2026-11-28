@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 import '../../domain/models.dart';
 import '../../domain/services.dart';
@@ -6,7 +7,7 @@ import '../../domain/services.dart';
 /// Routes each task to the best runtime available on this device, per the
 /// "AI runtime" row of docs/architecture.html:
 ///
-/// * Flutter Web: Gemini Nano in compatible Chrome for photo + text.
+/// * Flutter Web and Android: Gemini Nano on compatible devices for photo + text.
 /// * Flutter iOS: Gemini cloud for photos, Apple Foundation Models for text.
 /// * Gemini cloud: fallback everywhere (separate Firebase AI Logic quota).
 class HybridAiEngine implements AiEngine {
@@ -27,14 +28,20 @@ class HybridAiEngine implements AiEngine {
   @override
   Future<bool> get supportsText async => true;
 
-  Future<T> _route<T>(Future<bool> Function(AiEngine) can, Future<T> Function(AiEngine) run) async {
+  Future<T> _route<T>(
+    Future<bool> Function(AiEngine) can,
+    Future<T> Function(AiEngine) run,
+  ) async {
     final local = onDevice;
-    if (local != null && await can(local)) {
+    if (local != null) {
       try {
-        final r = await run(local);
-        _last = local.id;
-        return r;
+        if (await can(local)) {
+          final r = await run(local);
+          _last = local.id;
+          return r;
+        }
       } catch (e) {
+        if (e is PlatformException && e.code == 'cloud_inference') rethrow;
         // On-device models can be evicted or fail on odd inputs; the cloud
         // path is the documented fallback.
         debugPrint('On-device ${local.id} failed, using ${cloud.id}: $e');
@@ -50,8 +57,14 @@ class HybridAiEngine implements AiEngine {
       _route((e) => e.supportsImage, (e) => e.detectDamage(jpeg));
 
   @override
-  Future<String> chat({required String report, required List<ChatTurn> history, required String question}) =>
-      _route((e) => e.supportsText, (e) => e.chat(report: report, history: history, question: question));
+  Future<String> chat({
+    required String report,
+    required List<ChatTurn> history,
+    required String question,
+  }) => _route(
+    (e) => e.supportsText,
+    (e) => e.chat(report: report, history: history, question: question),
+  );
 
   @override
   Future<String> writeGuidance({
@@ -62,7 +75,12 @@ class HybridAiEngine implements AiEngine {
     required List<GuidanceExcerpt> excerpts,
   }) => _route(
     (e) => e.supportsText,
-    (e) =>
-        e.writeGuidance(type: type, component: component, material: material, severity: severity, excerpts: excerpts),
+    (e) => e.writeGuidance(
+      type: type,
+      component: component,
+      material: material,
+      severity: severity,
+      excerpts: excerpts,
+    ),
   );
 }

@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/services.dart';
 import '../../core/design/design.dart';
 import '../../core/util/format.dart';
-import '../../data/demo/sample_photo.dart';
+import '../../data/catalog/catalog_screen.dart';
 import '../../domain/models.dart';
 import '../../domain/photos.dart';
 import 'processing_screen.dart';
@@ -37,7 +37,6 @@ class _NewInspectionScreenState extends State<NewInspectionScreen> {
   final List<Uint8List> _photos = [];
   String? _nameError;
   bool _dragging = false;
-  int _sampleSeed = 7;
 
   /// Currency the estimate will be priced in; picks the rate card.
   String? _currency;
@@ -49,7 +48,9 @@ class _NewInspectionScreenState extends State<NewInspectionScreen> {
   void initState() {
     super.initState();
     if (widget.initialSource != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _pick(widget.initialSource!));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _pick(widget.initialSource!);
+      });
     }
   }
 
@@ -105,7 +106,7 @@ class _NewInspectionScreenState extends State<NewInspectionScreen> {
         files = await _picker.pickMultiImage(maxWidth: 2048, maxHeight: 2048, imageQuality: 85, limit: _room);
       }
       if (files.isEmpty) return;
-      _addPhotos(await Future.wait(files.map((f) => f.readAsBytes())));
+      await _readPhotos(files);
     } catch (e) {
       if (!mounted) return;
       final what = source == ImageSource.camera ? 'camera' : 'gallery';
@@ -117,7 +118,38 @@ class _NewInspectionScreenState extends State<NewInspectionScreen> {
     setState(() => _dragging = false);
     final files = details.files.where((f) => f is! DropItemDirectory).toList();
     if (files.isEmpty) return;
-    _addPhotos(await Future.wait(files.map((f) => f.readAsBytes())));
+    try {
+      await _readPhotos(files);
+    } catch (e) {
+      if (mounted) DsToast.show(context, 'Could not read dropped photos: $e', error: true);
+    }
+  }
+
+  Future<void> _readPhotos(List<XFile> files) async {
+    final photos = <Uint8List>[];
+    var tooLarge = 0;
+    var overflow = 0;
+    for (final file in files) {
+      if (photos.length >= _room) {
+        overflow++;
+      } else if (await file.length() > PhotoRules.maxBytes) {
+        tooLarge++;
+      } else {
+        final bytes = await file.readAsBytes();
+        if (!mounted) return;
+        if (PhotoRules.mimeOf(bytes) == null) {
+          DsToast.show(context, 'Skipped an unsupported file. Choose JPEG or PNG photos.', error: true);
+        } else {
+          photos.add(bytes);
+        }
+      }
+    }
+    if (!mounted) return;
+    _addPhotos(photos);
+    if (tooLarge != 0 || overflow != 0) {
+      final reasons = [if (tooLarge != 0) '$tooLarge over 15 MB', if (overflow != 0) '$overflow over the photo limit'];
+      DsToast.show(context, 'Skipped files: ${reasons.join(', ')}.', error: true);
+    }
   }
 
   void _submit() {
@@ -193,25 +225,6 @@ class _NewInspectionScreenState extends State<NewInspectionScreen> {
                     onGallery: () => _pick(ImageSource.gallery),
                     onRemove: (i) => setState(() => _photos.removeAt(i)),
                   ),
-                  if (ServicesScope.of(context).backend.name == 'Demo') ...[
-                    const SizedBox(height: DsSpace.s2),
-                    Center(
-                      child: DsButton(
-                        label: 'Add sample photo',
-                        icon: DsIcons.sparkle,
-                        size: DsButtonSize.sm,
-                        variant: DsButtonVariant.ghost,
-                        onPressed: _room == 0
-                            ? null
-                            : () async {
-                                final bytes = await renderSamplePhoto(seed: _sampleSeed++);
-                                if (!mounted) return;
-                                if (_name.text.isEmpty) _name.text = 'Sample object';
-                                _addPhotos([bytes]);
-                              },
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: DsSpace.s8),
                   const _SectionHeader(title: 'Inspection details', subtitle: 'Printed at the top of the report.'),
                   const SizedBox(height: DsSpace.s4),
@@ -261,6 +274,23 @@ class _NewInspectionScreenState extends State<NewInspectionScreen> {
                   Builder(
                     builder: (context) {
                       final services = ServicesScope.of(context);
+                      if (services.currencies.isEmpty) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Add a repair rate card before starting an inspection.'),
+                            DsButton(
+                              label: 'Manage inspection catalog',
+                              icon: DsIcons.book,
+                              onPressed: () async {
+                                await Navigator.of(context)
+                                    .push(MaterialPageRoute<void>(builder: (_) => const CatalogScreen()));
+                                if (mounted) setState(() {});
+                              },
+                            ),
+                          ],
+                        );
+                      }
                       return DsSelect<String>(
                         label: 'Currency',
                         value: _currency ?? services.defaultCurrency,
@@ -329,7 +359,7 @@ class _NewInspectionScreenState extends State<NewInspectionScreen> {
                     icon: DsIcons.scan,
                     size: DsButtonSize.lg,
                     block: true,
-                    onPressed: _photos.isEmpty ? null : _submit,
+                    onPressed: _photos.isEmpty || ServicesScope.of(context).currencies.isEmpty ? null : _submit,
                   ),
                   const SizedBox(height: DsSpace.s3),
                   Text(

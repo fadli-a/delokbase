@@ -1,5 +1,4 @@
-/// Ports the UI depends on. Two adapters exist: `data/demo` (in-memory, runs
-/// with no backend) and `data/firebase` (the architecture in docs/).
+/// Inspection, AI and guidance services used by the application.
 library;
 
 import 'dart:typed_data';
@@ -29,7 +28,7 @@ class DetectionLease {
 }
 
 abstract interface class InspectionBackend {
-  /// Short name shown in the UI ("Demo", "Firebase").
+  /// Short name shown in the UI for the inspection store.
   String get name;
 
   Stream<List<Inspection>> watchInspections();
@@ -60,6 +59,9 @@ abstract interface class InspectionBackend {
   /// 05 · Expiring lease so only one app runs detection.
   Future<DetectionLease> claimDetection(String inspectionId);
 
+  /// Release a failed attempt so the next client can immediately retry.
+  Future<void> releaseDetection(String inspectionId, DetectionLease lease);
+
   /// 05 · Stores findings and moves the inspection to `review_ready`.
   Future<void> completeDetection(String inspectionId, DetectionLease lease, Detection detection);
 
@@ -68,10 +70,13 @@ abstract interface class InspectionBackend {
 
   /// 08 · Server computes the cost from the rate card and freezes the
   /// approved snapshot → `report_pending`.
-  Future<CostEstimate> prepareReport(String inspectionId, Review review, String rateVersion);
+  Future<CostEstimate> prepareReport(String inspectionId, Review? review, String? rateVersion);
 
   /// 10 · Private `report.pdf`; the server marks the inspection `reported`.
   Future<void> uploadReport(String inspectionId, Uint8List pdf);
+
+  /// Reads the privately stored, approved report.
+  Future<Uint8List> loadReport(String inspectionId);
 }
 
 /// One message in the report chat.

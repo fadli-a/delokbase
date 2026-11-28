@@ -56,7 +56,7 @@ Future<Uint8List> buildInspectionPdf(Inspection i, {List<Uint8List> photos = con
       ? measured.photoIndex
       : 0;
 
-  final doc = pw.Document(title: 'Inspection report ${i.objectName}', author: 'DelokBase', creator: 'DelokBase');
+  final doc = pw.Document(title: 'Inspection report ${i.objectName}', author: 'Delokbase', creator: 'Delokbase');
   final r = i.review;
   final e = i.estimate;
 
@@ -74,7 +74,7 @@ Future<Uint8List> buildInspectionPdf(Inspection i, {List<Uint8List> photos = con
           ),
           pw.SizedBox(width: 6),
           pw.Text(
-            'DelokBase',
+            'Delokbase',
             style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: ink),
           ),
           pw.Spacer(),
@@ -175,6 +175,8 @@ Future<Uint8List> buildInspectionPdf(Inspection i, {List<Uint8List> photos = con
           ),
         pw.SizedBox(height: 18),
 
+        if (r == null && e != null && e.lines.isEmpty && i.detection?.findings.isEmpty == true)
+          pw.Text('Inspector confirmed no visible damage.', style: const pw.TextStyle(fontSize: 10)),
         if (r != null) ...[
           tag('Inspector review'),
           pw.SizedBox(height: 6),
@@ -192,7 +194,7 @@ Future<Uint8List> buildInspectionPdf(Inspection i, {List<Uint8List> photos = con
         ],
 
         if (e != null) ...[
-          tag('Cost estimate in ${e.currency} (rate card ${e.rateVersion})'),
+          tag(e.lines.isEmpty ? 'Repair cost' : 'Cost estimate in ${e.currency} (rate card ${e.rateVersion})'),
           pw.SizedBox(height: 6),
           for (final l in e.lines)
             kv(

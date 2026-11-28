@@ -2,24 +2,20 @@ import 'package:lottie/lottie.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/design/design.dart';
-import '../../core/util/format.dart';
-import '../../domain/models.dart';
 
 /// What the user picked in the summary dialog.
 enum SummaryAction { viewReport, home }
 
 /// Celebration shown when processing completes: confetti, then the totals
-/// counting up (photos, damage found, preliminary cost) and a button to the
+/// counting up (photos and damage findings) and a button to the
 /// report. A centred dialog on wide screens, a bottom sheet on phones.
 Future<SummaryAction?> showInspectionSummary(
   BuildContext context, {
   required String title,
   required int photos,
   required int findings,
-  required CostEstimate preliminary,
 }) {
-  Widget body(bool sheet) =>
-      _SummaryDialog(title: title, photos: photos, findings: findings, preliminary: preliminary, sheet: sheet);
+  Widget body(bool sheet) => _SummaryDialog(title: title, photos: photos, findings: findings, sheet: sheet);
   final Future<SummaryAction?> shown;
   if (MediaQuery.sizeOf(context).width < 600) {
     shown = showModalBottomSheet<SummaryAction>(
@@ -66,13 +62,7 @@ void _celebrate(BuildContext context, {required Future<void> until}) {
 }
 
 class _SummaryDialog extends StatelessWidget {
-  const _SummaryDialog({
-    required this.title,
-    required this.photos,
-    required this.findings,
-    required this.preliminary,
-    required this.sheet,
-  });
+  const _SummaryDialog({required this.title, required this.photos, required this.findings, required this.sheet});
 
   /// Bottom-sheet layout (phones) instead of a centred dialog.
   final bool sheet;
@@ -80,12 +70,10 @@ class _SummaryDialog extends StatelessWidget {
   final String title;
   final int photos;
   final int findings;
-  final CostEstimate preliminary;
 
   @override
   Widget build(BuildContext context) {
     final c = context.ds;
-    final cost = findings == 0 ? 0.0 : preliminary.total;
     final content = Stack(
       children: [
         Padding(
@@ -160,14 +148,10 @@ class _SummaryDialog extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: DsSpace.s3),
-              _Figure(
-                icon: DsIcons.calculator,
-                color: DsAccent.purple,
-                label: 'Estimated cost',
-                caption: findings == 0 ? 'No damage to price' : 'Preliminary · 1 unit per finding, before measurement',
-                value: cost,
-                format: (v) => Fmt.money(v, preliminary.currency),
-                size: 30,
+              Text(
+                'Review the findings and measure the damage to calculate repair costs.',
+                textAlign: TextAlign.center,
+                style: DsText.small.copyWith(color: c.textSubtle),
               ),
               const SizedBox(height: DsSpace.s6),
               DsButton(
@@ -202,8 +186,7 @@ class _SummaryDialog extends StatelessWidget {
 }
 
 /// One total as a surface tile (brandkit `.balance` / `.stat-*`): icon, then
-/// label, then a large value that counts up from zero, then an
-/// optional caption.
+/// label, then a value that counts up from zero.
 class _Figure extends StatelessWidget {
   const _Figure({
     required this.icon,
@@ -211,19 +194,14 @@ class _Figure extends StatelessWidget {
     required this.label,
     required this.value,
     required this.format,
-    this.caption,
-    this.size = 40,
   });
 
   final DsIcons icon;
   final Color color;
   final String label;
-  final String? caption;
   final double value;
+  static const double size = 40;
   final String Function(double) format;
-
-  /// Font size of the value (`.stat-value` is 40).
-  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -265,13 +243,6 @@ class _Figure extends StatelessWidget {
               ),
             ),
           ),
-          if (caption != null) ...[
-            const SizedBox(height: DsSpace.s1),
-            Text(
-              caption!,
-              style: DsText.small.copyWith(fontSize: DsFontSize.xs, color: c.textSubtle, fontWeight: FontWeight.w400),
-            ),
-          ],
         ],
       ),
     );

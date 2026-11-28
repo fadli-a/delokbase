@@ -51,6 +51,6 @@ String engineLabel(String id) => switch (id) {
   'gemini-nano' => 'Gemini Nano · on device',
   'apple-foundation-models' => 'Apple Foundation Models · on device',
   'gemini-cloud' => 'Gemini cloud',
-  'demo' => 'Demo engine',
+  'catalog' => 'Inspection catalog',
   _ => id,
 };

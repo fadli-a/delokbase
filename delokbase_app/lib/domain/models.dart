@@ -203,7 +203,7 @@ class Detection {
   const Detection({required this.findings, required this.engine, required this.at});
   final List<DamageFinding> findings;
 
-  /// Which runtime produced it, e.g. `gemini-nano`, `gemini-cloud`, `demo`.
+  /// Which runtime produced it, e.g. `gemini-nano`, `gemini-cloud`.
   final String engine;
   final DateTime at;
 
@@ -249,7 +249,7 @@ class GuidanceExcerpt {
     keywords: [for (final k in (m['keywords'] as List? ?? const [])) k as String],
   );
 
-  Map<String, Object?> toCitation() => {'id': id, 'source': source, 'title': title};
+  Map<String, Object?> toCitation() => {'id': id, 'source': source, 'title': title, 'text': text};
 }
 
 class RepairGuidance {

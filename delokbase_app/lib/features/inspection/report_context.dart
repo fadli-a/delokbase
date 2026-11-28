@@ -2,8 +2,7 @@ import '../../core/util/format.dart';
 import '../../domain/models.dart';
 
 /// Plain-text snapshot of one inspection for the report chat. The model sees
-/// only this, so every answer stays grounded in the open report. Sections use
-/// fixed `## ` headings that the demo engine also reads.
+/// only this, so every answer stays grounded in the open report.
 String reportContext(Inspection i) {
   final b = StringBuffer()
     ..writeln('## Details')

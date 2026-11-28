@@ -142,6 +142,8 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
       _done(_Step.uploading);
       // The server queues detection once the last photo lands.
       _start(_Step.queued);
+      await pipeline.waitForQueue(_inspectionId!);
+      if (!mounted) return;
       _done(_Step.queued);
 
       _start(_Step.detecting, 'Photo 1 of ${d.photos.length}');
@@ -160,14 +162,7 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
       // Let the last check land, then celebrate with the totals.
       await Future<void>.delayed(const Duration(milliseconds: 600));
       if (!mounted) return;
-      final card = ServicesScope.of(context).rateCardFor(d.currency);
-      final action = await showInspectionSummary(
-        context,
-        title: d.title,
-        photos: d.photos.length,
-        findings: n,
-        preliminary: card.preliminary(detection.findings, additional: d.additionalCosts),
-      );
+      final action = await showInspectionSummary(context, title: d.title, photos: d.photos.length, findings: n);
       if (!mounted) return;
       final nav = Navigator.of(context);
       if (action == SummaryAction.home) {

@@ -5,13 +5,13 @@ import 'package:firebase_ai/firebase_ai.dart';
 import '../../domain/models.dart';
 import '../../domain/photos.dart';
 import '../../domain/services.dart';
+import '../ai/local_prompt_engine.dart' show cloudModelName;
 import '../ai/prompts.dart';
 
 /// Gemini in the cloud through Firebase AI Logic (App Check-protected,
 /// separate quota). Photo analysis on iOS and the fallback everywhere.
 class GeminiCloudEngine implements AiEngine {
-  GeminiCloudEngine({String? model})
-    : _modelName = model ?? const String.fromEnvironment('DELOK_GEMINI_MODEL', defaultValue: 'gemini-2.5-flash');
+  GeminiCloudEngine({String? model}) : _modelName = model ?? cloudModelName;
 
   final String _modelName;
 
@@ -44,25 +44,37 @@ class GeminiCloudEngine implements AiEngine {
   @override
   Future<List<DamageFinding>> detectDamage(Uint8List jpeg) async {
     final res = await _vision.generateContent([
-      Content.multi([TextPart('Analyze this photo.'), InlineDataPart(PhotoRules.mimeOf(jpeg) ?? 'image/jpeg', jpeg)]),
+      Content.multi([
+        TextPart('Analyze this photo.'),
+        InlineDataPart(PhotoRules.mimeOf(jpeg) ?? 'image/jpeg', jpeg),
+      ]),
     ]);
     return AiPrompts.parseFindings(res.text ?? '');
   }
 
   @override
-  Future<String> chat({required String report, required List<ChatTurn> history, required String question}) async {
+  Future<String> chat({
+    required String report,
+    required List<ChatTurn> history,
+    required String question,
+  }) async {
     // The report rides in the system instruction, so a model per conversation.
     final model = _ai.generativeModel(
       model: _modelName,
       systemInstruction: Content.system(AiPrompts.chatSystem(report)),
-      generationConfig: GenerationConfig(temperature: 0.2, maxOutputTokens: 600),
+      generationConfig: GenerationConfig(
+        temperature: 0.2,
+        maxOutputTokens: 600,
+      ),
     );
     final res = await model.generateContent([
-      for (final t in history) Content(t.fromUser ? 'user' : 'model', [TextPart(t.text)]),
+      for (final t in history)
+        Content(t.fromUser ? 'user' : 'model', [TextPart(t.text)]),
       Content.text(question),
     ]);
     final text = res.text;
-    if (text == null || text.trim().isEmpty) throw StateError('The model returned no answer.');
+    if (text == null || text.trim().isEmpty)
+      throw StateError('The model returned no answer.');
     return text.trim();
   }
 
@@ -86,7 +98,8 @@ class GeminiCloudEngine implements AiEngine {
       ),
     ]);
     final text = res.text;
-    if (text == null || text.trim().isEmpty) throw StateError('The model returned no answer.');
+    if (text == null || text.trim().isEmpty)
+      throw StateError('The model returned no answer.');
     return text.trim();
   }
 }

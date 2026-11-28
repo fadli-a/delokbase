@@ -31,23 +31,31 @@ class _InspectionScreenState extends State<InspectionScreen> {
   List<Uint8List>? _photos;
   int _selected = 0;
   List<GuidanceExcerpt> _excerpts = const [];
-  Uint8List? _pdf;
   String? _busy; // which action is running
   bool _guidanceRequested = false;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_photos == null) {
-      unawaited(
-        _s.backend.loadPhotos(widget.inspectionId).then((p) {
-          if (mounted) setState(() => _photos = p);
-        }),
-      );
+  String? _photoError;
+  bool _loadingPhotos = false;
+  int _loadedSlots = 0;
+
+  Future<void> _loadPhotos() async {
+    if (_loadingPhotos || !mounted) return;
+    setState(() {
+      _loadingPhotos = true;
+      _photoError = null;
+    });
+    try {
+      final photos = await _s.backend.loadPhotos(widget.inspectionId);
+      if (mounted) setState(() => _photos = photos);
+    } catch (e) {
+      if (mounted) setState(() => _photoError = 'Could not load inspection photos: $e');
+    } finally {
+      if (mounted) setState(() => _loadingPhotos = false);
     }
   }
 
   Future<void> _guard(String key, Future<void> Function() action) async {
+    if (!mounted || _busy != null) return;
     setState(() => _busy = key);
     try {
       await action();
@@ -91,10 +99,13 @@ class _InspectionScreenState extends State<InspectionScreen> {
         Navigator.of(context).pop();
         unawaited(
           _guard('estimate', () async {
-            await _pipeline.estimate(i, review);
             // Guidance should follow the type and material the inspector confirmed.
             final f = i.primaryFinding;
-            if (i.guidance == null || review.damageType != f?.type || review.material != f?.material) {
+            if (i.guidance == null ||
+                (review.damageType != f?.type ||
+                    review.material != f?.material ||
+                    review.component != f?.component ||
+                    review.severity != f?.severity)) {
               final (_, ex) = await _pipeline.guidance(
                 i.id,
                 type: review.damageType,
@@ -105,6 +116,7 @@ class _InspectionScreenState extends State<InspectionScreen> {
               );
               if (mounted) setState(() => _excerpts = ex);
             }
+            await _pipeline.estimate(i, review);
           }),
         );
       },
@@ -112,15 +124,32 @@ class _InspectionScreenState extends State<InspectionScreen> {
     );
   }
 
+  Future<void> _confirmNoDamage(Inspection i) async {
+    await DsSheet.show<void>(
+      context,
+      title: 'Confirm no damage',
+      confirmLabel: 'Approve report',
+      body: (_) => const Text(
+        'Confirm that you reviewed the inspection photos and found no visible damage. The report will record zero repair cost.',
+      ),
+      onConfirm: () {
+        Navigator.of(context).pop();
+        unawaited(
+          _guard('estimate', () async {
+            await _s.backend.prepareReport(i.id, null, null);
+          }),
+        );
+      },
+    );
+  }
+
   Future<void> _report(Inspection i) => _guard('report', () async {
-    final pdf = await _pipeline.report(i, photos: _photos);
-    if (mounted) setState(() => _pdf = pdf);
+    await _pipeline.report(i, photos: _photos);
     if (mounted) DsToast.show(context, 'Report saved');
   });
 
   Future<void> _share(Inspection i) => _guard('share', () async {
-    final pdf = _pdf ?? await _pipeline.report(i, photos: _photos);
-    _pdf = pdf;
+    final pdf = await _s.backend.loadReport(i.id);
     await Printing.sharePdf(bytes: pdf, filename: 'delokbase-${i.id}.pdf');
   });
 
@@ -148,6 +177,10 @@ class _InspectionScreenState extends State<InspectionScreen> {
           if (i == null) {
             return Center(child: snap.hasError ? Text('${snap.error}') : const DsSpinner());
           }
+          if (i.status != InspectionStatus.awaitingUpload && i.photoCount > _loadedSlots) {
+            _loadedSlots = i.photoCount;
+            WidgetsBinding.instance.addPostFrameCallback((_) => _loadPhotos());
+          }
           // 06 runs by itself once findings arrive.
           if (i.status == InspectionStatus.reviewReady &&
               i.guidance == null &&
@@ -167,6 +200,11 @@ class _InspectionScreenState extends State<InspectionScreen> {
                       // Bottom room so the chat head never covers the last buttons.
                       padding: const EdgeInsets.fromLTRB(DsSpace.s4, 0, DsSpace.s4, 112),
                       children: [
+                        if (_photoError != null)
+                          ListTile(
+                            title: Text(_photoError!),
+                            trailing: TextButton(onPressed: _loadPhotos, child: const Text('Retry')),
+                          ),
                         _Header(
                           inspection: i,
                           photos: _photos,
@@ -182,7 +220,12 @@ class _InspectionScreenState extends State<InspectionScreen> {
                           child: _Findings(
                             inspection: i,
                             busy: _busy == 'detect',
-                            onDetect: _photos == null || _photos!.isEmpty ? null : _detect,
+                            onDetect:
+                                _busy == null &&
+                                    (i.status == InspectionStatus.queued || i.status == InspectionStatus.detecting) &&
+                                    _photos?.isNotEmpty == true
+                                ? _detect
+                                : null,
                             onShowPhoto: (n) => setState(() => _selected = n),
                           ),
                         ),
@@ -195,7 +238,10 @@ class _InspectionScreenState extends State<InspectionScreen> {
                             inspection: i,
                             excerpts: _excerpts,
                             busy: _busy == 'guidance',
-                            onGenerate: i.primaryFinding == null && i.review == null ? null : () => _guidance(i),
+                            onGenerate:
+                                _busy == null && i.status == InspectionStatus.reviewReady && i.primaryFinding != null
+                                ? () => _guidance(i)
+                                : null,
                           ),
                         ),
                         _Section(
@@ -205,9 +251,16 @@ class _InspectionScreenState extends State<InspectionScreen> {
                           child: _ReviewAndCost(
                             inspection: i,
                             busy: _busy == 'estimate',
+                            onNoDamage:
+                                _busy == null &&
+                                    i.status == InspectionStatus.reviewReady &&
+                                    i.detection?.findings.isEmpty == true
+                                ? () => _confirmNoDamage(i)
+                                : null,
                             onReview:
-                                i.status.step >= InspectionStatus.reviewReady.step &&
-                                    i.status != InspectionStatus.reported
+                                _busy == null &&
+                                    i.status == InspectionStatus.reviewReady &&
+                                    _s.rateCards.containsKey(i.currency)
                                 ? () => _review(i)
                                 : null,
                           ),
@@ -219,8 +272,10 @@ class _InspectionScreenState extends State<InspectionScreen> {
                           child: _Report(
                             inspection: i,
                             busy: _busy,
-                            onGenerate: i.status == InspectionStatus.reportPending ? () => _report(i) : null,
-                            onShare: i.status.step >= InspectionStatus.reportPending.step ? () => _share(i) : null,
+                            onGenerate: _busy == null && i.status == InspectionStatus.reportPending
+                                ? () => _report(i)
+                                : null,
+                            onShare: _busy == null && i.status == InspectionStatus.reported ? () => _share(i) : null,
                           ),
                         ),
                       ],
@@ -405,6 +460,10 @@ class _Findings extends StatelessWidget {
           Text(
             waiting
                 ? 'Another device is running detection. Its lease expires if it disconnects.'
+                : i.status == InspectionStatus.awaitingUpload
+                ? 'Waiting for all inspection photos to finish uploading.'
+                : i.status == InspectionStatus.failed
+                ? 'Detection could not be completed.'
                 : 'The photos are queued. Run detection from this device.',
             style: DsText.body,
           ),
@@ -492,12 +551,12 @@ class _Guidance extends StatelessWidget {
       children: [
         SelectableText(g.text, style: DsText.body.copyWith(color: c.text)),
         const SizedBox(height: DsSpace.s4),
-        const DsSectionTag('Sources'),
+        if (g.sources.isNotEmpty) const DsSectionTag('Sources'),
         for (final s in g.sources)
           DsAccordionItem(
             title: '${s['source']} · ${s['title']}',
             child: Text(
-              byId[s['id']]?.text ?? 'Excerpt available in the local corpus (${s['id']}).',
+              s['text'] as String? ?? byId[s['id']]?.text ?? 'Passage text was not recorded with this report.',
               style: DsText.body,
             ),
           ),
@@ -518,26 +577,41 @@ class _Guidance extends StatelessWidget {
 }
 
 class _ReviewAndCost extends StatelessWidget {
-  const _ReviewAndCost({required this.inspection, required this.busy, required this.onReview});
+  const _ReviewAndCost({
+    required this.inspection,
+    required this.busy,
+    required this.onReview,
+    required this.onNoDamage,
+  });
   final Inspection inspection;
   final bool busy;
   final VoidCallback? onReview;
+  final VoidCallback? onNoDamage;
 
   @override
   Widget build(BuildContext context) {
     final r = inspection.review;
     final e = inspection.estimate;
     if (busy) return const Center(child: DsSpinner());
+    if (r == null && e != null && e.lines.isEmpty && inspection.detection?.findings.isEmpty == true) {
+      return Text('Inspector confirmed no visible damage. Estimated repair cost: ${Fmt.money(e.total, e.currency)}.');
+    }
     if (r == null || e == null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Confirm the element, material, and damage type, then measure the area on the photo with a calibrated '
-            'scale or enter a field measurement. The server prices it from the rate card.',
+            !ServicesScope.of(context).rateCards.containsKey(inspection.currency)
+                ? 'Add a rate card for ${inspection.currency} in the inspection catalog to price this inspection.'
+                : 'Confirm the element, material, and damage type, then measure the area on the photo with a calibrated '
+                      'scale or enter a field measurement. The server prices it from the rate card.',
             style: DsText.body,
           ),
           const SizedBox(height: DsSpace.s4),
+          if (onNoDamage != null) ...[
+            DsButton(label: 'Confirm no visible damage', icon: DsIcons.check, onPressed: onNoDamage),
+            const SizedBox(height: DsSpace.s2),
+          ],
           DsButton(label: 'Review & measure', icon: DsIcons.ruler, onPressed: onReview),
         ],
       );

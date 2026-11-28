@@ -30,9 +30,18 @@ If there is no damage, return {"findings":[]}. Do not guess beyond what is visib
         'items': {
           'type': 'object',
           'properties': {
-            'type': {'type': 'string', 'enum': DamageType.values.map((d) => d.wire).toList()},
-            'severity': {'type': 'string', 'enum': Severity.values.map((s) => s.wire).toList()},
-            'material': {'type': 'string', 'enum': ObjectMaterial.values.map((m) => m.wire).toList()},
+            'type': {
+              'type': 'string',
+              'enum': DamageType.values.map((d) => d.wire).toList(),
+            },
+            'severity': {
+              'type': 'string',
+              'enum': Severity.values.map((s) => s.wire).toList(),
+            },
+            'material': {
+              'type': 'string',
+              'enum': ObjectMaterial.values.map((m) => m.wire).toList(),
+            },
             'component': {'type': 'string', 'enum': objectElements},
             'description': {'type': 'string'},
             'confidence': {'type': 'number'},
@@ -51,7 +60,12 @@ If there is no damage, return {"findings":[]}. Do not guess beyond what is visib
     required Severity severity,
     required List<GuidanceExcerpt> excerpts,
   }) {
-    final ctx = excerpts.map((e) => '[${e.source}] ${e.title}\n${e.text}').join('\n\n');
+    if (excerpts.isEmpty) {
+      throw StateError('No reference material is available for this finding.');
+    }
+    final ctx = excerpts
+        .map((e) => '[${e.source}] ${e.title}\n${e.text}')
+        .join('\n\n');
     return '''
 Damage: ${type.label} on $component (${material.label.toLowerCase()}), ${severity.label.toLowerCase()} severity.
 
@@ -60,7 +74,7 @@ $ctx
 
 Write short repair guidance (at most 6 numbered points) in English, based ONLY
 on the excerpts above. End every point with its source in square brackets,
-e.g. [${excerpts.isEmpty ? 'KB-DB §1.1' : excerpts.first.source}]. If the excerpts are not enough, say
+e.g. [${excerpts.first.source}]. If the excerpts are not enough, say
 that an expert assessment is needed.
 ''';
   }
@@ -68,7 +82,7 @@ that an expert assessment is needed.
   /// System instruction for the report chat: grounded in one report only.
   static String chatSystem(String report) =>
       '''
-You are the DelokBase report assistant. Answer questions about ONE inspection
+You are the Delokbase report assistant. Answer questions about ONE inspection
 report, using only the report below. If the report does not contain the
 answer, say so plainly and suggest what the inspector could check. Do not
 invent figures, standards, or prices. Reply in the language of the question,
@@ -93,14 +107,36 @@ $report
   static List<DamageFinding> parseFindings(String raw) {
     final start = raw.indexOf('{');
     final end = raw.lastIndexOf('}');
-    if (start < 0 || end <= start) return const [];
+    if (start < 0 || end <= start)
+      throw const FormatException('Missing detection JSON.');
     final decoded = jsonDecode(raw.substring(start, end + 1));
-    if (decoded is! Map) return const [];
-    final list = decoded['findings'];
-    if (list is! List) return const [];
-    return [
-      for (final f in list)
-        if (f is Map) DamageFinding.fromMap(Map<String, Object?>.from(f)),
-    ];
+    if (decoded is! Map || decoded['findings'] is! List) {
+      throw const FormatException('Expected a findings list.');
+    }
+    return [for (final entry in decoded['findings'] as List) _finding(entry)];
+  }
+
+  static DamageFinding _finding(Object? entry) {
+    if (entry is! Map<String, dynamic>)
+      throw const FormatException('Invalid finding.');
+    final confidence = entry['confidence'];
+    final description = entry['description'];
+    if (confidence is! num ||
+        !confidence.isFinite ||
+        confidence < 0 ||
+        confidence > 1 ||
+        description is! String ||
+        description.trim().isEmpty ||
+        !DamageType.values.any((t) => t.wire == entry['type']) ||
+        !Severity.values.any((s) => s.wire == entry['severity']) ||
+        (entry['material'] != null &&
+            !ObjectMaterial.values.any((m) => m.wire == entry['material'])) ||
+        (entry['component'] != null &&
+            !objectElements.contains(entry['component']))) {
+      throw const FormatException(
+        'The model returned an incomplete or unrecognized finding.',
+      );
+    }
+    return DamageFinding.fromMap(entry);
   }
 }

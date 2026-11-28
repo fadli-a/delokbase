@@ -7,6 +7,7 @@ import '../../app/services.dart';
 import '../../core/design/design.dart';
 import '../../core/util/format.dart';
 import '../../domain/models.dart';
+import '../../data/catalog/catalog_screen.dart';
 import '../capture/new_inspection_screen.dart';
 import '../inspection/inspection_screen.dart';
 import '../inspection/status_ui.dart';
@@ -45,7 +46,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.ds;
-    final services = ServicesScope.of(context);
     // Same breakpoint as the title row: content narrower than 520px.
     final phone = MediaQuery.sizeOf(context).width < 520 + DsSpace.s4 * 2;
     return Scaffold(
@@ -83,9 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   slivers: [
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(DsSpace.s4, DsSpace.s4, DsSpace.s4, 0),
-                      sliver: SliverToBoxAdapter(
-                        child: _NavBar(backendName: services.backend.name, onTheme: _toggleTheme),
-                      ),
+                      sliver: SliverToBoxAdapter(child: _NavBar(onTheme: _toggleTheme)),
                     ),
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(DsSpace.s4, DsSpace.s4, DsSpace.s4, phone ? 96 : DsSpace.s4),
@@ -404,8 +402,7 @@ class _NewInspectionFab extends StatelessWidget {
 }
 
 class _NavBar extends StatelessWidget {
-  const _NavBar({required this.backendName, required this.onTheme});
-  final String backendName;
+  const _NavBar({required this.onTheme});
   final VoidCallback onTheme;
 
   @override
@@ -423,6 +420,12 @@ class _NavBar extends StatelessWidget {
         children: [
           const DsLogo(),
           const Spacer(),
+          DsIconButton(
+            icon: DsIcons.book,
+            tooltip: 'Manage inspection catalog',
+            size: DsButtonSize.sm,
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CatalogScreen())),
+          ),
           const SizedBox(width: DsSpace.s2),
           DsIconButton(
             icon: Theme.of(context).brightness == Brightness.dark ? DsIcons.sun : DsIcons.moon,

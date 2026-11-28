@@ -39,7 +39,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
   _Tool _tool = _Tool.scale;
   List<Offset> _outline = [];
   final List<Offset> _ref = [];
-  final _refLength = TextEditingController(text: '1');
+  final _refLength = TextEditingController();
   final _fieldQty = TextEditingController();
   final _notes = TextEditingController();
   Size? _imageSize;
@@ -75,9 +75,15 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
   Future<void> _decodeSize(Uint8List bytes) async {
     final codec = await ui.instantiateImageCodec(bytes);
-    final frame = await codec.getNextFrame();
-    if (mounted) setState(() => _imageSize = Size(frame.image.width.toDouble(), frame.image.height.toDouble()));
-    frame.image.dispose();
+    try {
+      final frame = await codec.getNextFrame();
+      if (mounted && identical(bytes, _photo)) {
+        setState(() => _imageSize = Size(frame.image.width.toDouble(), frame.image.height.toDouble()));
+      }
+      frame.image.dispose();
+    } finally {
+      codec.dispose();
+    }
   }
 
   @override
@@ -90,13 +96,14 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
   RateCard get _card => ServicesScope.of(context).rateCardFor(widget.inspection.currency);
 
-  String get _unit => _card.unitFor(_type);
+  String? get _unit => _card.items[_type]?.unit;
 
   /// Accepts "1.5" and "1,250.5"; a lone comma ("1,5") is read as a decimal point.
   static double? _parse(String s) {
     final t = s.trim();
-    if (t.contains('.')) return double.tryParse(t.replaceAll(',', ''));
-    return double.tryParse(t.replaceAll(',', '.'));
+    final normalized = t.contains('.') ? t.replaceAll(',', '') : t.replaceAll(',', '.');
+    final value = double.tryParse(normalized);
+    return value != null && value.isFinite ? value : null;
   }
 
   double? get _mPerPx => _imageSize == null || _ref.length < 2
@@ -130,7 +137,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
   void _submit() {
     final q = _quantity;
-    if (q == null || q <= 0) return;
+    final unit = _unit;
+    if (q == null || q <= 0 || unit == null) return;
     Navigator.of(context).pop(
       Review(
         component: _component,
@@ -142,7 +150,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
           method: _method,
           photoIndex: _photoIndex,
           quantity: q,
-          unit: _unit,
+          unit: unit,
           outline: _method == MeasureMethod.photo ? _outline : const [],
           reference: _method == MeasureMethod.photo && _ref.length == 2 ? (_ref[0], _ref[1]) : null,
           referenceLengthM: _method == MeasureMethod.photo ? _parse(_refLength.text) : null,
@@ -155,7 +163,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
   Widget build(BuildContext context) {
     final c = context.ds;
     final unit = _unit;
-    final photoMeasurable = _photo != null && unit != 'unit';
+    final photoMeasurable = _photo != null && (unit == 'm2' || unit == 'm');
     if (!photoMeasurable && _method == MeasureMethod.photo) _method = MeasureMethod.field;
     final qty = _quantity;
 
@@ -211,9 +219,12 @@ class _ReviewScreenState extends State<ReviewScreen> {
                         t.label,
                         selected: t == _type,
                         onTap: () => setState(() {
-                          final unitChanged = _card.unitFor(t) != _unit;
+                          final unitChanged = _card.items[t]?.unit != _unit;
                           _type = t;
-                          if (unitChanged) _outline = [];
+                          if (unitChanged) {
+                            _outline = [];
+                            _fieldQty.clear();
+                          }
                         }),
                       ),
                   ],
@@ -229,7 +240,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 Row(
                   children: [
                     const Expanded(child: DsSectionTag('Measurement')),
-                    DsBadge('unit ${Fmt.unit(unit)}', tone: DsTone.info),
+                    if (unit != null) DsBadge('unit ${Fmt.unit(unit)}', tone: DsTone.info),
                   ],
                 ),
                 const SizedBox(height: DsSpace.s3),
@@ -240,7 +251,14 @@ class _ReviewScreenState extends State<ReviewScreen> {
                     onChanged: (m) => setState(() => _method = m),
                   ),
                 const SizedBox(height: DsSpace.s4),
-                if (_method == MeasureMethod.photo) ..._photoTools(c, unit) else ..._fieldTools(unit),
+                if (unit == null)
+                  Text(
+                    'Your ${widget.inspection.currency} rate card has no rate for ${_type.label}. Add a quote for this damage type in the inspection catalog.',
+                  )
+                else if (_method == MeasureMethod.photo)
+                  ..._photoTools(c, unit)
+                else
+                  ..._fieldTools(unit),
                 const SizedBox(height: DsSpace.s5),
                 DsTextField(label: 'Notes', controller: _notes, placeholder: 'Optional, printed on the report'),
                 const SizedBox(height: DsSpace.s6),
@@ -252,7 +270,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                         child: DsStat(
                           label: 'Quantity',
                           value: qty == null ? '—' : Fmt.num(qty),
-                          unit: Fmt.unit(unit),
+                          unit: unit == null ? null : Fmt.unit(unit),
                           size: 32,
                         ),
                       ),
@@ -266,7 +284,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   icon: DsIcons.calculator,
                   size: DsButtonSize.lg,
                   block: true,
-                  onPressed: qty == null || qty <= 0 ? null : _submit,
+                  onPressed: unit == null || qty == null || qty <= 0 ? null : _submit,
                 ),
               ],
             ),

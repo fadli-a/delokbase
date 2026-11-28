@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import '../../app/services.dart';
@@ -51,33 +52,58 @@ class InspectionPipeline {
     return id;
   }
 
+  Future<Inspection> waitForQueue(String id) async {
+    final state = await s.backend
+        .watchInspection(id)
+        .firstWhere((i) => i.status != InspectionStatus.awaitingUpload)
+        .timeout(
+          const Duration(minutes: 2),
+          onTimeout: () {
+            throw TimeoutException('The server has not finished queuing your photos. Retry to check their status.');
+          },
+        );
+    if (state.status == InspectionStatus.failed) throw StateError(state.error ?? 'The upload could not be processed.');
+    return state;
+  }
+
   /// 05. Claim the expiring lease, run the model on every photo, store all
   /// findings tagged with the photo they came from.
   Future<Detection> detect(String id, {List<Uint8List>? photos, void Function(int done, int total)? onProgress}) async {
+    final state = await waitForQueue(id);
+    if (state.detection != null) return state.detection!;
     final all = photos ?? await s.backend.loadPhotos(id);
-    if (all.isEmpty) throw StateError('Photos not found.');
+    if (all.isEmpty || all.length != state.photoCount) throw StateError('Some inspection photos are missing.');
     final lease = await s.backend.claimDetection(id);
-    final findings = <DamageFinding>[];
-    for (var i = 0; i < all.length; i++) {
-      onProgress?.call(i, all.length);
-      for (final f in await s.ai.detectDamage(all[i])) {
-        findings.add(
-          DamageFinding(
-            type: f.type,
-            severity: f.severity,
-            description: f.description,
-            confidence: f.confidence,
-            material: f.material,
-            component: f.component,
-            photoIndex: i,
-          ),
-        );
+    try {
+      final findings = <DamageFinding>[];
+      for (var i = 0; i < all.length; i++) {
+        onProgress?.call(i, all.length);
+        for (final f in await s.ai.detectDamage(all[i])) {
+          findings.add(
+            DamageFinding(
+              type: f.type,
+              severity: f.severity,
+              description: f.description,
+              confidence: f.confidence,
+              material: f.material,
+              component: f.component,
+              photoIndex: i,
+            ),
+          );
+        }
       }
+      onProgress?.call(all.length, all.length);
+      final detection = Detection(findings: findings, engine: s.ai.id, at: DateTime.now());
+      await s.backend.completeDetection(id, lease, detection);
+      return detection;
+    } catch (_) {
+      try {
+        await s.backend.releaseDetection(id, lease);
+      } catch (_) {
+        // A dropped connection or an expired lease can also prevent release.
+      }
+      rethrow;
     }
-    onProgress?.call(all.length, all.length);
-    final detection = Detection(findings: findings, engine: s.ai.id, at: DateTime.now());
-    await s.backend.completeDetection(id, lease, detection);
-    return detection;
   }
 
   /// 06. Retrieve excerpts locally, send them to the text model, keep sources.
@@ -94,6 +120,15 @@ class InspectionPipeline {
       component: component,
       query: '${material.label} ${description ?? ''}',
     );
+    if (excerpts.isEmpty) {
+      final guidance = RepairGuidance(
+        text: 'No matching source was found in the inspection catalog.',
+        sources: const [],
+        engine: 'catalog',
+      );
+      await s.backend.saveGuidance(id, guidance);
+      return (guidance, excerpts);
+    }
     final text = await s.ai.writeGuidance(
       type: type,
       component: component,
@@ -112,10 +147,10 @@ class InspectionPipeline {
 
   /// 09 → 10. Build the PDF on the device, then store it privately.
   Future<Uint8List> report(Inspection i, {List<Uint8List>? photos}) async {
+    if (i.status == InspectionStatus.reported) return s.backend.loadReport(i.id);
+    if (i.status != InspectionStatus.reportPending) throw StateError('Approve the estimate before building its PDF.');
     final pdf = await buildInspectionPdf(i, photos: photos ?? await s.backend.loadPhotos(i.id));
-    if (i.status != InspectionStatus.reported) {
-      await s.backend.uploadReport(i.id, pdf);
-    }
+    await s.backend.uploadReport(i.id, pdf);
     return pdf;
   }
 }

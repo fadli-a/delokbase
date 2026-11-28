@@ -1,7 +1,9 @@
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
@@ -96,7 +98,19 @@ class FirebaseBackend implements InspectionBackend {
   @override
   Future<void> uploadPhoto(String inspectionId, int index, Uint8List bytes) async {
     final mime = PhotoRules.mimeOf(bytes) ?? (throw ArgumentError('Only JPEG or PNG photos are supported.'));
-    await _object(inspectionId, 'photos/$index').putData(bytes, SettableMetadata(contentType: mime));
+    final ref = _object(inspectionId, 'photos/$index');
+    try {
+      await ref.putData(bytes, SettableMetadata(contentType: mime));
+    } on FirebaseException catch (failure) {
+      // The previous upload might have succeeded before its response was lost.
+      // Storage slots are immutable. Accept a replay only for identical input.
+      try {
+        if (listEquals(await ref.getData(PhotoRules.maxBytes), bytes)) return;
+      } on FirebaseException {
+        // Preserve the upload error when there is no committed object.
+      }
+      throw failure;
+    }
   }
 
   @override
@@ -106,7 +120,7 @@ class FirebaseBackend implements InspectionBackend {
     final photos = await Future.wait([
       for (var i = 0; i < count; i++) _object(inspectionId, 'photos/$i').getData(PhotoRules.maxBytes),
     ]);
-    return [...photos.whereType<Uint8List>()];
+    return photos.map((photo) => photo ?? (throw StateError('A reserved photo is missing.'))).toList();
   }
 
   @override
@@ -119,6 +133,10 @@ class FirebaseBackend implements InspectionBackend {
   }
 
   @override
+  Future<void> releaseDetection(String inspectionId, DetectionLease lease) =>
+      _call('releaseDetection', {'inspectionId': inspectionId, 'leaseId': lease.leaseId});
+
+  @override
   Future<void> completeDetection(String inspectionId, DetectionLease lease, Detection detection) => _call(
     'completeDetection',
     {'inspectionId': inspectionId, 'leaseId': lease.leaseId, 'detection': detection.toMap()},
@@ -129,10 +147,10 @@ class FirebaseBackend implements InspectionBackend {
       _call('saveGuidance', {'inspectionId': inspectionId, 'guidance': guidance.toMap()});
 
   @override
-  Future<CostEstimate> prepareReport(String inspectionId, Review review, String rateVersion) async {
+  Future<CostEstimate> prepareReport(String inspectionId, Review? review, String? rateVersion) async {
     final r = await _call('prepareReport', {
       'inspectionId': inspectionId,
-      'review': review.toMap(),
+      'review': review?.toMap(),
       'rateVersion': rateVersion,
     });
     return CostEstimate.fromMap(Map<String, Object?>.from(r['estimate']! as Map));
@@ -140,6 +158,23 @@ class FirebaseBackend implements InspectionBackend {
 
   @override
   Future<void> uploadReport(String inspectionId, Uint8List pdf) async {
-    await _object(inspectionId, 'report.pdf').putData(pdf, SettableMetadata(contentType: 'application/pdf'));
+    final ref = _object(inspectionId, 'report.pdf');
+    try {
+      await ref.putData(pdf, SettableMetadata(contentType: 'application/pdf'));
+    } on FirebaseException catch (failure) {
+      // A retry or another client may already have stored the frozen report.
+      try {
+        final meta = await ref.getMetadata();
+        if (meta.contentType == 'application/pdf' && (meta.size ?? 0) > 0) return;
+      } on FirebaseException {
+        // Surface the upload error.
+      }
+      throw failure;
+    }
   }
+
+  @override
+  Future<Uint8List> loadReport(String inspectionId) async =>
+      await _object(inspectionId, 'report.pdf').getData(180 * 1024 * 1024) ??
+      (throw StateError('The saved inspection report is missing.'));
 }
