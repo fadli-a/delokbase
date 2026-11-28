@@ -1,14 +1,13 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:delokbase_app/app/app.dart';
 import 'package:delokbase_app/app/services.dart';
 import 'package:delokbase_app/core/design/design.dart';
-import 'package:delokbase_app/data/ai/hybrid_ai_engine.dart';
-import 'package:delokbase_app/data/demo/demo_ai_engine.dart';
-import 'package:delokbase_app/data/demo/demo_backend.dart';
-import 'package:delokbase_app/data/rag/local_guidance_retriever.dart';
-import 'package:delokbase_app/domain/cost_calculator.dart';
+
+import 'support/test_ai.dart';
+import 'support/test_backend.dart';
+import 'support/test_catalog.dart';
+
 import 'package:delokbase_app/domain/models.dart';
 import 'package:delokbase_app/features/capture/new_inspection_screen.dart';
 import 'package:delokbase_app/features/capture/processing_screen.dart';
@@ -19,22 +18,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Reads assets from disk synchronously so fake-async tests don't stall.
-class _DiskBundle extends CachingAssetBundle {
-  @override
-  Future<ByteData> load(String key) async => ByteData.sublistView(File(key).readAsBytesSync());
-}
-
-AppServices demoServices() {
-  final cards = [
-    for (final f in Directory('assets/rate_cards').listSync().whereType<File>().where((f) => f.path.endsWith('.json')))
-      RateCard.fromJson(jsonDecode(f.readAsStringSync()) as Map<String, Object?>),
-  ];
+AppServices testServices({bool withRates = true}) {
+  final cards = testCards();
   return AppServices(
-    backend: DemoBackend(rateCards: cards, latency: Duration.zero),
-    ai: HybridAiEngine(onDevice: null, cloud: const DemoAiEngine()),
-    guidance: LocalGuidanceRetriever(bundle: _DiskBundle()),
-    rateCards: cards,
+    backend: TestBackend(rateCards: cards, latency: Duration.zero),
+    ai: TestAi(),
+    guidance: TestGuidance(),
+    rateCards: withRates ? cards : [],
   );
 }
 
@@ -53,7 +43,7 @@ void main() {
     tester.view.physicalSize = const Size(900, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(DelokApp(services: demoServices()));
+    await tester.pumpWidget(DelokApp(services: testServices()));
     await tester.pump();
     expect(find.text('No inspections yet'), findsOneWidget);
     for (final title in ['Inspections', 'In progress', 'Completed', 'Failed', 'Damage found', 'Estimated cost']) {
@@ -67,7 +57,7 @@ void main() {
     tester.view.physicalSize = const Size(900, 4000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final s = demoServices();
+    final s = testServices();
     late String id;
     await tester.runAsync(() async {
       final p = InspectionPipeline(s);
@@ -93,17 +83,17 @@ void main() {
     await tester.pump();
     expect(find.text('Test Object'), findsOneWidget);
     expect(find.text('Ready for review'), findsOneWidget);
-    expect(find.text('Demo engine'), findsOneWidget);
+    expect(find.text('test-engine'), findsWidgets);
     // Two photos: gallery strip, and findings say which photo they came from.
     expect(find.text('Photo 1 of 2'), findsOneWidget);
     expect(find.textContaining('Photo 2 · '), findsWidgets);
 
-    // 06 starts by itself; let the demo engine finish.
+    // 06 starts by itself; let the async request finish.
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
     expect(find.text('Sources'), findsOneWidget);
-    expect(find.textContaining('KB-DB'), findsWidgets);
+    expect(find.textContaining('Test manual'), findsWidgets);
   });
 
   testWidgets('new inspection: currency select lists rate-card currencies and switches', (tester) async {
@@ -112,7 +102,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ServicesScope(
-        services: demoServices(),
+        services: testServices(),
         child: MaterialApp(theme: DsTheme.light(), home: const NewInspectionScreen()),
       ),
     );
@@ -124,13 +114,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('US dollar'), findsOneWidget);
     expect(find.text('Singapore dollar'), findsOneWidget);
-    for (final name in ['Euro', 'British pound', 'Japanese yen', 'Chinese yuan', 'Australian dollar', 'Indian rupee']) {
-      expect(find.text(name), findsOneWidget, reason: name);
-    }
-
     await tester.tap(find.text('US dollar'));
     await tester.pumpAndSettle();
     expect(find.text('US dollar'), findsOneWidget);
+    expect(find.text('Indonesian rupiah'), findsNothing);
+  });
+
+  testWidgets('capture explains why pricing needs a real rate card', (tester) async {
+    tester.view.physicalSize = const Size(900, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ServicesScope(
+        services: testServices(withRates: false),
+        child: MaterialApp(theme: DsTheme.light(), home: const NewInspectionScreen()),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Manage inspection catalog'), findsOneWidget);
     expect(find.text('Indonesian rupiah'), findsNothing);
   });
 
@@ -138,7 +139,7 @@ void main() {
     tester.view.physicalSize = const Size(900, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final s = demoServices();
+    final s = testServices();
     await tester.runAsync(() async {
       final p = InspectionPipeline(s);
       final id = await p.beginAndUpload(
@@ -176,7 +177,7 @@ void main() {
     );
     await tester.pumpWidget(
       ServicesScope(
-        services: demoServices(),
+        services: testServices(),
         child: MaterialApp(
           theme: DsTheme.light(),
           home: ProcessingScreen(draft: draft),
@@ -187,17 +188,17 @@ void main() {
     for (final label in ['Submitted', 'Uploading photos', 'Queued for detection', 'Detecting damage', 'Completed']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
-    // Demo detection takes ~1.2 s per photo, then the summary dialog opens.
+    // Wait for the queued inspection and summary dialog.
     for (var i = 0; i < 20 && find.text('Total images').evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 250));
     }
     expect(find.text('Total images'), findsOneWidget);
     expect(find.text('Damage found'), findsOneWidget);
-    expect(find.text('Estimated cost'), findsOneWidget);
+    expect(find.textContaining('measure the damage'), findsOneWidget);
     // Counters finish counting up.
     await tester.pump(const Duration(milliseconds: 1500));
     expect(find.text('2'), findsWidgets, reason: 'two photos');
-    expect(find.textContaining('Rp'), findsOneWidget);
+    expect(find.textContaining('Rp'), findsNothing);
 
     await tester.tap(find.text('View report'));
     await tester.pump();
@@ -214,7 +215,7 @@ void main() {
     tester.view.physicalSize = const Size(1000, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final s = demoServices();
+    final s = testServices();
     late String id;
     await tester.runAsync(() async {
       final p = InspectionPipeline(s);
@@ -258,7 +259,6 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final estimate = CostEstimate(rateVersion: '2026-11', currency: 'IDR', lines: const [], fees: const {});
     await tester.pumpWidget(
       MaterialApp(
         theme: DsTheme.light(),
@@ -266,8 +266,7 @@ void main() {
           builder: (context) => Scaffold(
             body: Center(
               child: TextButton(
-                onPressed: () =>
-                    showInspectionSummary(context, title: 'T', photos: 1, findings: 0, preliminary: estimate),
+                onPressed: () => showInspectionSummary(context, title: 'T', photos: 1, findings: 0),
                 child: const Text('open'),
               ),
             ),

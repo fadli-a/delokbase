@@ -1,11 +1,13 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:delokbase_app/core/util/format.dart';
 import 'package:delokbase_app/data/ai/prompts.dart';
-import 'package:delokbase_app/data/demo/demo_backend.dart';
+
+import 'support/test_backend.dart';
+import 'support/test_catalog.dart';
+
 import 'package:delokbase_app/domain/cost_calculator.dart';
 import 'package:delokbase_app/domain/models.dart';
 import 'package:delokbase_app/domain/photos.dart';
@@ -13,13 +15,7 @@ import 'package:delokbase_app/domain/services.dart';
 import 'package:delokbase_app/features/review/measure.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-RateCard loadCard([String file = '2026-11.json']) =>
-    RateCard.fromJson(jsonDecode(File('assets/rate_cards/$file').readAsStringSync()) as Map<String, Object?>);
-
-List<RateCard> allCards() => [
-  for (final f in Directory('assets/rate_cards').listSync().whereType<File>().where((f) => f.path.endsWith('.json')))
-    loadCard(f.uri.pathSegments.last),
-];
+RateCard loadCard([String currency = 'IDR']) => testCards().singleWhere((c) => c.currency == currency);
 
 Review review({double qty = 2, Severity sev = Severity.moderate, DamageType type = DamageType.spalling}) => Review(
   component: 'Beam',
@@ -82,24 +78,9 @@ void main() {
     expect(e.fees['VAT 11%'], 774824);
   });
 
-  test('preliminary estimate: one unit per finding, fees once', () {
-    final card = loadCard();
-    final e = card.preliminary(const [
-      DamageFinding(type: DamageType.spalling, severity: Severity.moderate, description: '', confidence: .9),
-      DamageFinding(type: DamageType.crack, severity: Severity.severe, description: '', confidence: .8),
-    ]);
-    // 1 m² spalling × 1,850,000 + 1 m crack × 450,000 × 1.35
-    expect(e.lines, hasLength(2));
-    expect(e.subtotal, 1850000 + 607500);
-    expect(e.fees['Mobilization'], 2500000, reason: 'mobilization is charged once');
-    // Same fee maths as a full estimate.
-    final overhead = ((1850000 + 607500 + 2500000) * .1).roundToDouble();
-    expect(e.fees['Overhead 10%'], overhead);
-  });
-
   group('RateCard per currency', () {
     test('USD: cents and no tax line (mirrors costing.test.ts)', () {
-      final e = loadCard('2026-11-usd.json').estimate(review(qty: 1.5, sev: Severity.severe));
+      final e = loadCard('USD').estimate(review(qty: 1.5, sev: Severity.severe));
       expect(e.lines.single.unitRate, 162);
       expect(e.fees['Overhead 10%'], 40.8);
       expect(e.fees.keys.any((k) => k.startsWith('Sales tax')), isFalse);
@@ -107,7 +88,7 @@ void main() {
     });
 
     test('SGD: GST label (mirrors costing.test.ts)', () {
-      final e = loadCard('2026-11-sgd.json').estimate(
+      final e = loadCard('SGD').estimate(
         Review(
           component: 'Wall',
           material: ObjectMaterial.concrete,
@@ -119,30 +100,8 @@ void main() {
       expect(e.fees['GST 9%'], 29.7);
     });
 
-    test('at least 10 currencies, each with display info and a valid card', () {
-      final cards = allCards();
-      final codes = {for (final c in cards) c.currency};
-      expect(codes.length, greaterThanOrEqualTo(10));
-      expect(codes.length, cards.length, reason: 'one card per currency');
-      for (final c in cards) {
-        expect(Fmt.currencies.containsKey(c.currency), isTrue, reason: '${c.currency} has no symbol/name');
-        expect(c.minorUnits, Fmt.currencies[c.currency]!.$2, reason: '${c.currency} rounding matches display');
-        expect(c.items.keys.toSet(), DamageType.values.toSet(), reason: '${c.currency} prices every damage type');
-      }
-    });
-
-    test('app and server rate cards are identical', () {
-      final names = [
-        for (final c in allCards()) c.currency == 'IDR' ? '2026-11.json' : '2026-11-${c.currency.toLowerCase()}.json',
-      ];
-      expect(File('../firebase/functions/src/rate_cards/index.ts').readAsStringSync(), contains(names.first));
-      for (final f in names) {
-        expect(
-          File('assets/rate_cards/$f').readAsStringSync(),
-          File('../firebase/functions/src/rate_cards/$f').readAsStringSync(),
-          reason: f,
-        );
-      }
+    test('missing damage quotes cannot price unrelated repairs', () {
+      expect(() => loadCard().estimate(review(type: DamageType.corrosion)), throwsStateError);
     });
   });
 
@@ -180,8 +139,11 @@ void main() {
       expect(f.single.material, ObjectMaterial.steel);
     });
 
-    test('garbage gives no findings instead of throwing', () {
-      expect(AiPrompts.parseFindings('sorry, I cannot help with that'), isEmpty);
+    test('only an explicit empty list is a clean result', () {
+      expect(AiPrompts.parseFindings('{"findings":[]}'), isEmpty);
+      for (final raw in ['model refusal', '{}', '{"findings":[{}]}']) {
+        expect(() => AiPrompts.parseFindings(raw), throwsFormatException);
+      }
     });
   });
 
@@ -198,9 +160,9 @@ void main() {
     });
   });
 
-  group('DemoBackend', () {
-    late DemoBackend b;
-    setUp(() => b = DemoBackend(rateCards: allCards(), latency: Duration.zero, limitPerWindow: 2));
+  group('TestBackend', () {
+    late TestBackend b;
+    setUp(() => b = TestBackend(rateCards: testCards(), latency: Duration.zero, limitPerWindow: 2));
 
     Future<String> begin(String rid, {int photos = 1, String currency = 'IDR'}) =>
         b.beginInspection(requestId: rid, objectName: 'Test', location: '', photoCount: photos, currency: currency);
