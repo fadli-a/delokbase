@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import FirebaseAILogic
 
 #if canImport(FoundationModels)
 import FoundationModels
@@ -22,58 +23,54 @@ import FoundationModels
   }
 }
 
-/// Apple Foundation Models for on-device text generation (step 06, repair
-/// guidance). Dart side: lib/data/ai/apple_foundation_models_engine.dart.
-/// Photos are analysed by Gemini cloud on iOS, so only text is exposed here.
+/// Firebase Apple SDK 13 uses Apple's LanguageModelSession for local text and,
+/// on iOS 27+, Firebase's GeminiLanguageModel for cloud fallback.
 final class FoundationModelsChannel: NSObject, FlutterPlugin {
   static func register(with registrar: FlutterPluginRegistrar) {
-    let channel = FlutterMethodChannel(
-      name: "delokbase/foundation_models", binaryMessenger: registrar.messenger())
+    let channel = FlutterMethodChannel(name: "delokbase/hybrid_ai", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(FoundationModelsChannel(), channel: channel)
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-    switch call.method {
-    case "isAvailable":
-      result(Self.isAvailable())
-    case "generate":
-      guard let args = call.arguments as? [String: Any], let prompt = args["prompt"] as? String
-      else {
-        result(FlutterError(code: "bad_args", message: "Missing prompt", details: nil))
-        return
-      }
-      Self.generate(prompt: prompt, result: result)
-    default:
-      result(FlutterMethodNotImplemented)
-    }
-  }
-
-  private static func isAvailable() -> Bool {
     #if canImport(FoundationModels)
-    if #available(iOS 26.0, *) {
-      if case .available = SystemLanguageModel.default.availability { return true }
-    }
-    #endif
-    return false
-  }
-
-  private static func generate(prompt: String, result: @escaping FlutterResult) {
-    #if canImport(FoundationModels)
-    if #available(iOS 26.0, *) {
-      Task {
-        do {
-          let session = LanguageModelSession()
-          let response = try await session.respond(to: prompt)
-          await MainActor.run { result(response.content) }
-        } catch {
-          await MainActor.run {
-            result(FlutterError(code: "generation_failed", message: "\(error)", details: nil))
+    if #available(iOS 26, *) {
+      let localReady = SystemLanguageModel.default.availability == .available
+      switch call.method {
+      case "isAvailable":
+        if #available(iOS 27, *) { result(true) } else { result(localReady) }
+      case "generate":
+        guard let args = call.arguments as? [String: Any],
+              let prompt = args["prompt"] as? String, let model = args["model"] as? String else {
+          result(FlutterError(code: "bad_args", message: "Missing generation parameters", details: nil))
+          return
+        }
+        Task { @MainActor in
+          if localReady {
+            do {
+              let answer = try await LanguageModelSession(model: SystemLanguageModel.default).respond(to: prompt)
+              result(["text": answer.content, "runtime": "apple-foundation-models"])
+              return
+            } catch {
+              // A device can lose the model or exceed its context window.
+            }
+          }
+          if #available(iOS 27, *) {
+            do {
+              let gemini = FirebaseAI.firebaseAI(backend: .googleAI()).geminiLanguageModel(name: model)
+              let answer = try await LanguageModelSession(model: gemini).respond(to: prompt)
+              result(["text": answer.content, "runtime": "gemini-cloud"])
+            } catch {
+              result(FlutterError(code: "cloud_inference", message: error.localizedDescription, details: nil))
+            }
+          } else {
+            result(FlutterError(code: "unavailable", message: "Use Firebase cloud inference", details: nil))
           }
         }
+      default: result(FlutterMethodNotImplemented)
       }
       return
     }
     #endif
-    result(FlutterError(code: "unavailable", message: "Foundation Models not available", details: nil))
+    if call.method == "isAvailable" { result(false) } else { result(FlutterMethodNotImplemented) }
   }
 }
