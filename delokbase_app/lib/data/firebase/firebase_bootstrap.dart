@@ -6,13 +6,13 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../core/telemetry.dart';
 import 'firebase_options.dart';
 
 /// Initializes Firebase, App Check (every callable and AI Logic request is
-/// attested), Crashlytics on iOS, and an authenticated user.
+/// attested), Analytics, Crashlytics, and an authenticated user.
 Future<void> bootstrapFirebase() async {
   if (Firebase.apps.isEmpty) {
     await Firebase.initializeApp(
@@ -49,16 +49,7 @@ Future<void> bootstrapFirebase() async {
     );
   }
 
-  // Crash reports for iOS (architecture: "Firebase Crashlytics · iOS").
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-    FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
-    PlatformDispatcher.instance.onError = (error, stack) {
-      unawaited(
-        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true),
-      );
-      return true;
-    };
-  }
+  await Telemetry.init();
 
   // A Firebase anonymous account keeps inspections private without a sign-up form.
   final auth = FirebaseAuth.instance;

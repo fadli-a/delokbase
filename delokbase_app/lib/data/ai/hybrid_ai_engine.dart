@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 
+import '../../core/telemetry.dart';
 import '../../domain/models.dart';
 import '../../domain/services.dart';
 
@@ -40,11 +41,13 @@ class HybridAiEngine implements AiEngine {
           _last = local.id;
           return r;
         }
-      } catch (e) {
+      } catch (e, stack) {
         if (e is PlatformException && e.code == 'cloud_inference') rethrow;
         // On-device models can be evicted or fail on odd inputs; the cloud
         // path is the documented fallback.
         debugPrint('On-device ${local.id} failed, using ${cloud.id}: $e');
+        Telemetry.event('ai_fallback', {'from': local.id, 'to': cloud.id});
+        Telemetry.recordError(e, stack, reason: 'on-device ${local.id} fell back to ${cloud.id}');
       }
     }
     final r = await run(cloud);

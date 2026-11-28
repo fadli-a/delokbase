@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/services.dart';
 import '../../core/design/design.dart';
+import '../../core/telemetry.dart';
 import '../../domain/models.dart';
 import '../../domain/services.dart';
 import 'report_context.dart';
@@ -70,6 +71,7 @@ class _ReportChatState extends State<ReportChat> {
     String answer;
     try {
       answer = await ai.chat(report: reportContext(widget.inspection), history: history, question: question);
+      Telemetry.event('report_chat', {'runtime': ai.id});
     } catch (_) {
       answer = "Sorry, I couldn't get an answer right now. Please try again.";
     }

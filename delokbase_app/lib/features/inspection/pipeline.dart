@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import '../../app/services.dart';
+import '../../core/telemetry.dart';
 import '../../domain/models.dart';
 import '../report/pdf_report.dart';
 
@@ -42,6 +43,7 @@ class InspectionPipeline {
       inspectedAt: inspectedAt,
       additionalCosts: additionalCosts,
     );
+    Telemetry.event('inspection_started', {'photo_count': photos.length, 'currency': currency});
     onStep?.call(3);
     for (var i = 0; i < photos.length; i++) {
       if (uploaded.contains(i)) continue;
@@ -95,6 +97,11 @@ class InspectionPipeline {
       onProgress?.call(all.length, all.length);
       final detection = Detection(findings: findings, engine: s.ai.id, at: DateTime.now());
       await s.backend.completeDetection(id, lease, detection);
+      Telemetry.event('detection_completed', {
+        'runtime': detection.engine,
+        'photo_count': all.length,
+        'findings': findings.length,
+      });
       return detection;
     } catch (_) {
       try {
@@ -137,13 +144,17 @@ class InspectionPipeline {
       excerpts: excerpts,
     );
     final g = RepairGuidance(text: text, sources: [for (final e in excerpts) e.toCitation()], engine: s.ai.id);
+    Telemetry.event('guidance_written', {'runtime': g.engine, 'sources': excerpts.length});
     await s.backend.saveGuidance(id, g);
     return (g, excerpts);
   }
 
   /// 08. Server prices the approved snapshot with the named rate version.
-  Future<CostEstimate> estimate(Inspection i, Review review) =>
-      s.backend.prepareReport(i.id, review, s.rateCardFor(i.currency).version);
+  Future<CostEstimate> estimate(Inspection i, Review review) async {
+    final estimate = await s.backend.prepareReport(i.id, review, s.rateCardFor(i.currency).version);
+    Telemetry.event('estimate_prepared', {'currency': estimate.currency, 'lines': estimate.lines.length});
+    return estimate;
+  }
 
   /// 09 → 10. Build the PDF on the device, then store it privately.
   Future<Uint8List> report(Inspection i, {List<Uint8List>? photos}) async {
@@ -151,6 +162,7 @@ class InspectionPipeline {
     if (i.status != InspectionStatus.reportPending) throw StateError('Approve the estimate before building its PDF.');
     final pdf = await buildInspectionPdf(i, photos: photos ?? await s.backend.loadPhotos(i.id));
     await s.backend.uploadReport(i.id, pdf);
+    Telemetry.event('report_generated', {'bytes': pdf.length});
     return pdf;
   }
 }
