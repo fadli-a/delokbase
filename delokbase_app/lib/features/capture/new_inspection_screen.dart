@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -439,17 +440,20 @@ class _PhotoZone extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.ds;
     final canAdd = !locked && room > 0;
+    final platform = Theme.of(context).platform;
+    final supportsCamera = kIsWeb || platform == TargetPlatform.android || platform == TargetPlatform.iOS;
     final actions = Wrap(
       alignment: WrapAlignment.center,
       spacing: DsSpace.s2,
       runSpacing: DsSpace.s2,
       children: [
-        DsButton(label: 'Camera', icon: DsIcons.camera, size: DsButtonSize.sm, onPressed: canAdd ? onCamera : null),
+        if (supportsCamera)
+          DsButton(label: 'Camera', icon: DsIcons.camera, size: DsButtonSize.sm, onPressed: canAdd ? onCamera : null),
         DsButton(
           label: 'Choose photos',
           icon: DsIcons.image,
           size: DsButtonSize.sm,
-          variant: DsButtonVariant.secondary,
+          variant: supportsCamera ? DsButtonVariant.secondary : DsButtonVariant.primary,
           onPressed: canAdd ? onGallery : null,
         ),
       ],

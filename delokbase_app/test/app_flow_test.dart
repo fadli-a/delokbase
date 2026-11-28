@@ -123,6 +123,20 @@ void main() {
     expect(find.text('Indonesian rupiah'), findsNothing);
   });
 
+  testWidgets('macOS capture offers file selection', (tester) async {
+    await tester.pumpWidget(
+      ServicesScope(
+        services: testServices(),
+        child: MaterialApp(
+          theme: DsTheme.light().copyWith(platform: TargetPlatform.macOS),
+          home: const NewInspectionScreen(),
+        ),
+      ),
+    );
+    expect(find.text('Choose photos'), findsOneWidget);
+    expect(find.text('Camera'), findsNothing);
+  });
+
   testWidgets('capture explains why pricing needs a real rate card', (tester) async {
     tester.view.physicalSize = const Size(900, 2400);
     tester.view.devicePixelRatio = 1;

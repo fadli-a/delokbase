@@ -35,8 +35,9 @@ Analytics and Crashlytics.
 | Hosting | Web build (`firebase.json` → `build/web`) |
 
 Platform support: Analytics on web, Android, iOS and macOS; Crashlytics, App Check and push on Android, iOS and
-macOS (push also on web with a VAPID key). Windows has Auth, Firestore, Storage, Functions and AI Logic; it has no App
-Check provider, so callables that enforce App Check reject it.
+macOS (push also on web with a VAPID key). The Windows inspection flow requires an integration for callable
+Functions and App Check. macOS builds with Keychain Sharing and push entitlements require an Apple Development
+signing identity and a team with the app's capabilities enabled.
 
 ## Run
 
