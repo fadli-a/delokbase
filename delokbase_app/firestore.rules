@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /inspections/{id} {
+      allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+    match /users/{uid}/rateCards/{card} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.version.matches('personal-[A-Za-z0-9_.-]+')
+        && request.resource.data.currency.matches('[A-Z]{3}')
+        && card == request.resource.data.version + ':' + request.resource.data.currency;
+    }
+    match /users/{uid}/repairGuidance/{passage} {
+      allow read, create: if request.auth != null && request.auth.uid == uid;
+    }
+    match /rateCards/{card} {
+      allow read: if request.auth != null;
+    }
+    match /repairGuidance/{passage} {
+      allow read: if request.auth != null;
+    }
+  }
+}

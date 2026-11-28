@@ -75,8 +75,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/kb/
-    - assets/rate_cards/
     - assets/images/delokbase-logo.png
     - assets/images/confetti on transparent background.lottie
 
