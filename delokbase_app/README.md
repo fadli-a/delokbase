@@ -81,9 +81,12 @@ The live web app is at https://delokbase.web.app.
 3. **Cloud Messaging:** create a Web Push certificate (VAPID key) and upload an APNs auth key for iOS and macOS.
 4. **App Check:** register reCAPTCHA Enterprise (web), Play Integrity (Android) and App Attest (Apple), and enforce it
    for Firestore, Storage and Firebase AI Logic.
-5. **Firestore:** publish the shared rate cards so estimates can be priced (users can also add personal ones in the
-   catalog screen). With a service account key in `GOOGLE_APPLICATION_CREDENTIALS`:
-   `node seed/seed_rate_cards.js` (`--dry-run` validates without writing).
+5. **Firestore:** enter a real repair quote in the app's inspection catalog to estimate costs. The project owner
+   can also publish shared price schedules. Use JSON files shaped like the Firestore rate cards with a unique
+   version, currency, items, severity factors, fees, and a `source` identifying the actual quote or price schedule.
+   Install the Functions dependencies, then validate the files with
+   `node seed/seed_rate_cards.js /path/to/quotes --dry-run`. To publish, set `GCLOUD_PROJECT` and Google Application
+   Default Credentials, then run the same command without `--dry-run`. A new price schedule needs a new version.
 
 ## Structure
 

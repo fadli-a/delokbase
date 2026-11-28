@@ -88,6 +88,11 @@ test('photo slots, detection lease, authoritative pricing, and a private immutab
   const pricing = {...request,review,rateVersion:card.version};
   await assert.rejects(call('prepareReport',user,{...request,review:null,rateVersion:null}), e=>e.code==='invalid-argument');
   await assert.rejects(call('prepareReport',user,pricing), e=>e.code==='not-found');
+  await db.doc('rateCards/legacy-sample:IDR').set({...card, version:'legacy-sample', source:null});
+  await assert.rejects(
+    call('prepareReport', user, {...pricing, rateVersion:'legacy-sample'}),
+    e => e.code === 'failed-precondition' && e.message === 'Select a published quote with a source.',
+  );
   const catalog = 'users/'+user+'/rateCards/'+card.version+':IDR';
   await assertFails(setDoc(doc(other.firestore(), catalog),card));
   await assertSucceeds(setDoc(doc(userDb,catalog),card));

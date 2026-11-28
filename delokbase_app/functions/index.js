@@ -152,7 +152,11 @@ exports.prepareReport = owned(schema.prepare, async (tx, ref, i, {review, rateVe
       : db.collection('rateCards');
     const card = await tx.get(collection.doc(`${rateVersion}:${i.currency}`));
     if (!card.exists) throw new HttpsError('not-found', 'Rate card not found.');
-    estimate = estimateCost(card.data(), rateVersion, i.currency, review, i.additionalCosts);
+    const publishedRate = card.data();
+    if (publishedRate.active !== true || typeof publishedRate.source !== 'string' || !publishedRate.source.trim()) {
+      throw new HttpsError('failed-precondition', 'Select a published quote with a source.');
+    }
+    estimate = estimateCost(publishedRate, rateVersion, i.currency, review, i.additionalCosts);
   }
   tx.update(ref, {review, estimate, status: 'report_pending'});
   return {estimate};

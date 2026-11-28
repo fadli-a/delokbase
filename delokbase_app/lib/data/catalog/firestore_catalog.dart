@@ -20,7 +20,9 @@ class FirestoreCatalog {
     final latestByCurrency = <String, RateCard>{};
     for (final snapshot in snapshots) {
       final cards = [
-        for (final doc in snapshot.docs) RateCard.fromJson(doc.data()),
+        for (final doc in snapshot.docs)
+          if (doc.data()['source'] case final String source when source.trim().isNotEmpty)
+            RateCard.fromJson(doc.data()),
       ]..sort((a, b) => a.version.compareTo(b.version));
       for (final card in cards) {
         latestByCurrency[card.currency] = card;

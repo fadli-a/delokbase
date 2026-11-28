@@ -9,6 +9,10 @@ service cloud.firestore {
       allow create: if request.auth != null && request.auth.uid == uid
         && request.resource.data.version.matches('personal-[A-Za-z0-9_.-]+')
         && request.resource.data.currency.matches('[A-Z]{3}')
+        && request.resource.data.active == true
+        && request.resource.data.source is string
+        && request.resource.data.source.size() <= 500
+        && request.resource.data.source.size() > 0
         && card == request.resource.data.version + ':' + request.resource.data.currency;
     }
     // FCM tokens for push; only the notifyInspectionStatus Function reads them.
