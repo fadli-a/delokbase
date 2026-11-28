@@ -1,61 +1,114 @@
 # DelokBase app
 
-Aplikasi inspeksi visual untuk objek dan material apa pun (bangunan, struktur, peralatan, pipa, tangki), di Flutter Web dan iOS. Alurnya dari foto sampai laporan terverifikasi, mengikuti
-[docs/architecture.html](../docs/architecture.html). Komponen UI diambil dari [docs/brandkit.html](../docs/brandkit.html).
+Visual inspection for any object or material (buildings, structures, equipment, pipes, tanks): photo → AI damage
+detection → repair guidance → review and measure → cost estimate → PDF report. Built with Flutter and Firebase for
+web, Android and iOS, with macOS and Windows builds. The flow follows [docs/architecture.html](../docs/architecture.html)
+and the UI follows [docs/brandkit.html](../docs/brandkit.html).
 
-## Menjalankan
+## How it uses Firebase AI Logic (hybrid inference)
 
-SDK dipasang lewat FVM (Flutter 3.50.0, lihat `../.fvmrc`).
+`lib/data/ai/hybrid_ai_engine.dart` routes every AI task to the best runtime on the device and falls back to the cloud:
+
+| Platform | On device | Cloud fallback |
+|---|---|---|
+| Web (Chrome) | Gemini Nano through Firebase AI Logic (`web/firebase_local_ai.js`, `InferenceMode.ONLY_ON_DEVICE`) | Gemini via `firebase_ai` |
+| Android | Gemini Nano through Firebase AI Logic (`MainActivity.kt`) | Gemini via `firebase_ai` |
+| iOS | Apple Foundation Models through Firebase AI Logic (`AppDelegate.swift`), text tasks | Gemini via `firebase_ai` (photos) |
+| macOS, Windows | none | Gemini via `firebase_ai` |
+
+Tasks: damage detection from photos, repair guidance grounded in catalog passages (RAG), and a report chat that
+answers only from the open report. Each result records which runtime produced it, and fallbacks are logged to
+Analytics and Crashlytics.
+
+## Firebase products
+
+| Product | Use |
+|---|---|
+| Authentication | Email and password (with verification email), Google sign-in, password reset |
+| App Check | Protects callables and AI Logic (reCAPTCHA Enterprise, Play Integrity, App Attest; debug provider in debug builds) |
+| Cloud Firestore | Inspections, rate cards, repair guidance catalog, device tokens |
+| Cloud Storage | Private photos and the frozen PDF report |
+| Cloud Functions | Rate-limited start, upload queueing, detection lease, pricing, push notifications (`functions/index.js`) |
+| Cloud Messaging | Push when detection finishes, a report is saved, or processing fails |
+| Analytics | Sign-in, inspection, detection runtime, guidance, estimate, report and chat events; screen views |
+| Crashlytics | Fatal and non-fatal errors on Android, iOS and macOS |
+| Hosting | Web build (`firebase.json` → `build/web`) |
+
+Platform support: Analytics on web, Android, iOS and macOS; Crashlytics, App Check and push on Android, iOS and
+macOS (push also on web with a VAPID key). Windows has Auth, Firestore, Storage, Functions and AI Logic; it has no App
+Check provider, so callables that enforce App Check reject it.
+
+## Run
+
+The SDK comes from FVM (see `../.fvmrc`).
 
 ```powershell
-fvm flutter run -d chrome                                   # mode demo (default), tanpa backend
-fvm flutter run -d chrome --dart-define=DELOK_BACKEND=firebase
+fvm flutter run -d chrome
+fvm flutter run -d android
 fvm flutter test
 ```
 
-Mode **demo** memakai backend in-memory dan mesin AI deterministik. Aturan yang diterapkannya sama dengan Cloud
-Functions: rate limit, upload create-only, dan lease deteksi. Tombol **Use sample photo** menggambar foto beton sintetis
-supaya alur bisa dicoba tanpa kamera.
+Debug builds use the App Check debug provider: register the token printed in the console with
+`firebase appcheck:debugtokens:create <token> --project delokbase --app <app id>`.
 
-Mode **firebase** butuh tiga hal:
+Build options (`--dart-define`):
 
-1. `flutterfire configure --project=delokbase --platforms=web,android,ios --android-package-name=com.delokbase.app --ios-bundle-id=com.delokbase.app`
-2. Deploy backend di [../firebase](../firebase) (`firebase deploy`)
-3. Untuk web rilis: `--dart-define=DELOK_RECAPTCHA_SITE_KEY=…`. Saat debug dipakai App Check debug provider.
-
-Opsi tambahan: `DELOK_GEMINI_MODEL` (default `gemini-2.5-flash`) dan `DELOK_FUNCTIONS_REGION` (default
-`asia-southeast2`).
-
-## Struktur
-
-| Path | Isi |
+| Name | Purpose |
 |---|---|
-| `lib/core/design/` | Design system dari brandkit: token (warna, tipe, spasi, radius, elevasi, motion), ikon, komponen atom/molekul/organisme |
-| `lib/domain/` | Model, port (`InspectionBackend`, `AiEngine`, `GuidanceRetriever`), kalkulator biaya |
-| `lib/data/demo/` | Backend dan AI demo |
-| `lib/data/firebase/` | Adapter Firestore/Storage/Functions, Gemini cloud (Firebase AI Logic), bootstrap App Check + Crashlytics |
-| `lib/data/ai/` | Routing hybrid: Gemini Nano (Chrome Prompt API) dan Apple Foundation Models di perangkat, fallback ke cloud |
-| `lib/data/rag/` | Retrieval lokal atas `assets/kb/repair_guidance.json` |
-| `lib/features/` | Layar: beranda, inspeksi baru (01–05), detail (05–10), tinjau & ukur (07), PDF (09) |
+| `DELOK_RECAPTCHA_SITE_KEY` | reCAPTCHA Enterprise key for web App Check in release builds |
+| `DELOK_APP_CHECK_DEBUG=true` | Use the debug provider in a release build (testing only) |
+| `DELOK_VAPID_KEY` | Web push certificate key; without it the web build skips push |
+| `DELOK_GEMINI_MODEL` | Cloud model name |
+| `DELOK_FUNCTIONS_REGION` | Functions region (default `asia-southeast2`) |
+| `DELOK_FIREBASE_EMULATOR_HOST` | Use the local emulators (debug builds) |
 
-## Peta langkah arsitektur
+Deploy the backend and the web app from this folder:
 
-| # | Langkah | Di mana |
+```powershell
+fvm flutter build web --release --dart-define-from-file=dart_defines.json
+firebase deploy --only firestore,storage,functions,hosting
+```
+
+`dart_defines.json` holds the public web keys (reCAPTCHA site key; add `DELOK_VAPID_KEY` for web push).
+The live web app is at https://delokbase.web.app.
+
+## Firebase console checklist
+
+1. **Authentication → Sign-in method:** enable Email/Password and Google.
+2. **Google sign-in on mobile:** add the Android SHA-1 and SHA-256 fingerprints, then run `flutterfire configure`
+   again so `google-services.json` and `GoogleService-Info.plist` carry the OAuth client IDs. Add the
+   `REVERSED_CLIENT_ID` from `GoogleService-Info.plist` as a URL scheme in `ios/Runner/Info.plist` (and macOS).
+3. **Cloud Messaging:** create a Web Push certificate (VAPID key) and upload an APNs auth key for iOS and macOS.
+4. **App Check:** register reCAPTCHA Enterprise (web), Play Integrity (Android) and App Attest (Apple), and enforce it
+   for Firestore, Storage and Firebase AI Logic.
+5. **Firestore:** publish the shared rate cards so estimates can be priced (users can also add personal ones in the
+   catalog screen). With a service account key in `GOOGLE_APPLICATION_CREDENTIALS`:
+   `node seed/seed_rate_cards.js` (`--dry-run` validates without writing).
+
+## Structure
+
+| Path | Contents |
+|---|---|
+| `lib/core/design/` | Design system from the brandkit: tokens, icons, components |
+| `lib/core/telemetry.dart` | Analytics and Crashlytics wrapper |
+| `lib/domain/` | Models, ports (`InspectionBackend`, `AiEngine`, `GuidanceRetriever`), cost calculator |
+| `lib/data/firebase/` | Auth, push, Firestore/Storage/Functions backend, Gemini cloud engine, bootstrap |
+| `lib/data/ai/` | Hybrid routing and the on-device engines |
+| `lib/data/catalog/`, `lib/data/rag/` | Firestore catalog (rate cards, guidance) and retrieval |
+| `lib/features/` | Screens: sign-in, home, new inspection, processing, detail, review, report |
+| `functions/` | Cloud Functions, schema validation and costing |
+
+## Architecture step map
+
+| # | Step | Where |
 |---|---|---|
-| 01 | Ambil foto | `features/capture/new_inspection_screen.dart` |
-| 02 | Cek rate limit | `beginInspection` (functions) / `DemoBackend.beginInspection` |
-| 03 | Unggah foto | `uploadPhoto` + `storage.rules` |
-| 04 | Antrekan deteksi | `onInspectionObject` (functions) |
-| 05 | Deteksi kerusakan | `InspectionPipeline.detect`: `claimDetection` → model → `completeDetection` |
-| 06 | Panduan perbaikan | `LocalGuidanceRetriever` → model teks → `saveGuidance` |
-| 07 | Tinjau & ukur | `features/review/` (outline + skala terkalibrasi → m², atau ukuran lapangan) |
-| 08 | Estimasi biaya | `prepareReport` + rate card (`functions/src/costing.ts`) |
-| 09 | Buat PDF | `features/report/pdf_report.dart` |
-| 10 | Simpan & bagikan | `report.pdf` → `onInspectionObject` → `reported`; bagikan via `printing` |
-
-## Catatan
-
-- Rate card (`assets/rate_cards/`) dan korpus panduan (`assets/kb/`) masih **data contoh**. Ganti dengan harga satuan
-  dan pedoman resmi sebelum dipakai. Salinan rate card di server ada di `firebase/functions/src/rate_cards/` dan
-  harus sama isinya.
-- Auth masih anonymous (`TODO(auth)` di `firebase_bootstrap.dart`).
+| 01 | Take photos | `features/capture/new_inspection_screen.dart` |
+| 02 | Rate limit | `beginInspection` (functions) |
+| 03 | Upload photos | `uploadPhoto` + `storage.rules` |
+| 04 | Queue detection | `inspectionFileFinalized` (functions) |
+| 05 | Detect damage | `InspectionPipeline.detect`: `claimDetection` → model → `completeDetection` |
+| 06 | Repair guidance | `LocalGuidanceRetriever` → text model → `saveGuidance` |
+| 07 | Review and measure | `features/review/` |
+| 08 | Cost estimate | `prepareReport` + rate card (`functions/costing.js`) |
+| 09 | Build PDF | `features/report/pdf_report.dart` |
+| 10 | Save and share | `report.pdf` → `inspectionFileFinalized` → `reported` → push via `notifyInspectionStatus` |
