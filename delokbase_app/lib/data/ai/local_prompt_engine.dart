@@ -41,6 +41,12 @@ abstract class LocalPromptEngine implements AiEngine {
   );
 }
 
+const useAgentPlatform = bool.fromEnvironment('DELOK_USE_AGENT_PLATFORM');
+const agentPlatformLocation = String.fromEnvironment(
+  'DELOK_AGENT_PLATFORM_LOCATION',
+  defaultValue: 'global',
+);
+
 const cloudModelName = String.fromEnvironment(
   'DELOK_GEMINI_MODEL',
   defaultValue: 'gemini-3.5-flash-lite',

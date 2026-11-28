@@ -60,6 +60,8 @@ Build options (`--dart-define`):
 | `DELOK_APP_CHECK_DEBUG=true` | Use the debug provider in a release build (testing only) |
 | `DELOK_VAPID_KEY` | Web push certificate key; without it the web build skips push |
 | `DELOK_GEMINI_MODEL` | Cloud model name |
+| `DELOK_USE_AGENT_PLATFORM=true` | Use the Agent Platform Gemini API (formerly Vertex AI) for cloud inference. Enable the provider for your Firebase project before distributing this build. |
+| `DELOK_AGENT_PLATFORM_LOCATION` | Region for the Agent Platform Gemini API (default `global`). |
 | `DELOK_FUNCTIONS_REGION` | Functions region (default `asia-southeast2`) |
 | `DELOK_FIREBASE_EMULATOR_HOST` | Use the local emulators (debug builds) |
 

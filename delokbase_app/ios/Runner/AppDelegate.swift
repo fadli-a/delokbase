@@ -44,6 +44,8 @@ final class FoundationModelsChannel: NSObject, FlutterPlugin {
           result(FlutterError(code: "bad_args", message: "Missing generation parameters", details: nil))
           return
         }
+        let useAgentPlatform = args["useAgentPlatform"] as? Bool ?? false
+        let location = args["agentPlatformLocation"] as? String ?? "global"
         Task { @MainActor in
           if localReady {
             do {
@@ -56,7 +58,10 @@ final class FoundationModelsChannel: NSObject, FlutterPlugin {
           }
           if #available(iOS 27, *) {
             do {
-              let gemini = FirebaseAI.firebaseAI(backend: .googleAI()).geminiLanguageModel(name: model)
+              let backend: Backend = useAgentPlatform ? .agentPlatform(location: location) : .googleAI()
+              let gemini = FirebaseAI.firebaseAI(
+                backend: backend, useLimitedUseAppCheckTokens: true
+              ).geminiLanguageModel(name: model)
               let answer = try await LanguageModelSession(model: gemini).respond(to: prompt)
               result(["text": answer.content, "runtime": "gemini-cloud"])
             } catch {

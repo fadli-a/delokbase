@@ -5,7 +5,7 @@ import 'package:firebase_ai/firebase_ai.dart';
 import '../../domain/models.dart';
 import '../../domain/photos.dart';
 import '../../domain/services.dart';
-import '../ai/local_prompt_engine.dart' show cloudModelName;
+import '../ai/local_prompt_engine.dart' show agentPlatformLocation, cloudModelName, useAgentPlatform;
 import '../ai/prompts.dart';
 
 /// Gemini in the cloud through Firebase AI Logic (App Check-protected,
@@ -15,7 +15,12 @@ class GeminiCloudEngine implements AiEngine {
 
   final String _modelName;
 
-  late final _ai = FirebaseAI.googleAI(useLimitedUseAppCheckTokens: true);
+  late final _ai = useAgentPlatform
+      ? FirebaseAI.agentPlatform(
+          location: agentPlatformLocation,
+          useLimitedUseAppCheckTokens: true,
+        )
+      : FirebaseAI.googleAI(useLimitedUseAppCheckTokens: true);
 
   late final _vision = _ai.generativeModel(
     model: _modelName,

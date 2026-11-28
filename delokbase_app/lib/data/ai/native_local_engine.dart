@@ -30,6 +30,10 @@ class NativeLocalEngine extends LocalPromptEngine {
     final answer = await _channel.invokeMapMethod<String, String>('generate', {
       'prompt': prompt,
       'model': cloudModelName,
+      if (Platform.isIOS) ...{
+        'useAgentPlatform': useAgentPlatform,
+        'agentPlatformLocation': agentPlatformLocation,
+      },
       if (photo != null) 'photo': photo,
     });
     final text = answer?['text'];
