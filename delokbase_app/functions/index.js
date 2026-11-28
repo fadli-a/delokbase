@@ -19,7 +19,9 @@ const limitPerWindow = 5;
 const leaseMs = 15 * 60_000;
 
 function callable(input, handle) {
-  return onCall({region, enforceAppCheck: true}, async (request) => {
+  // The emulator has no attestation provider. Deployed callables require App Check.
+  const enforceAppCheck = process.env.FUNCTIONS_EMULATOR !== 'true';
+  return onCall({region, enforceAppCheck}, async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in to access inspections.');
     const parsed = input.safeParse(request.data);
     if (!parsed.success) {
