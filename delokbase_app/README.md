@@ -65,13 +65,13 @@ Build options (`--dart-define`):
 | `DELOK_FUNCTIONS_REGION` | Functions region (default `asia-southeast2`) |
 | `DELOK_FIREBASE_EMULATOR_HOST` | Use the local emulators (debug builds) |
 
-Deploy the backend and the web app from this folder:
-
-```powershell
 With Node.js 22, run `npm ci` and `npm test` in `functions/` for the backend integration tests. The suite starts
 Auth, Firestore, Storage and Functions in the isolated `demo-delokbase` project. It verifies the
 callable and upload paths, including the Storage event that updates the inspection state.
 
+Deploy the backend and the web app from this folder:
+
+```powershell
 fvm flutter build web --release --dart-define-from-file=dart_defines.json
 firebase deploy --only firestore,storage,functions,hosting
 ```
