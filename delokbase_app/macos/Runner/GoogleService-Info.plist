@@ -9,7 +9,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.example.delokbaseApp</string>
+	<string>com.delokbase.app</string>
 	<key>PROJECT_ID</key>
 	<string>delokbase</string>
 	<key>STORAGE_BUCKET</key>
@@ -25,6 +25,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:975328050443:ios:14735b64a9715213e0360e</string>
+	<string>1:975328050443:ios:9fc55f4cb25e6b64e0360e</string>
 </dict>
 </plist>

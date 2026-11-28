@@ -11,6 +11,13 @@ import 'package:flutter/foundation.dart';
 import '../../core/telemetry.dart';
 import 'firebase_options.dart';
 
+/// App Check has providers for web, Android, iOS and macOS. Windows and
+/// Linux run without attestation (callables with enforceAppCheck reject them
+/// unless App Check enforcement is relaxed for development).
+bool get _appCheckPlatform =>
+    kIsWeb ||
+    const {TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS}.contains(defaultTargetPlatform);
+
 /// Initializes Firebase, App Check (every callable and AI Logic request is
 /// attested), Analytics and Crashlytics. Signing in is the auth gate's job.
 Future<void> bootstrapFirebase() async {
@@ -30,7 +37,7 @@ Future<void> bootstrapFirebase() async {
   const siteKey = String.fromEnvironment('DELOK_RECAPTCHA_SITE_KEY');
   const debugAppCheck = bool.fromEnvironment('DELOK_APP_CHECK_DEBUG');
   final useDebugProvider = kDebugMode || debugAppCheck;
-  if (emulatorHost.isEmpty) {
+  if (emulatorHost.isEmpty && _appCheckPlatform) {
     if (kIsWeb && !useDebugProvider && siteKey.isEmpty) {
       throw StateError(
         'Set DELOK_RECAPTCHA_SITE_KEY for the Web App Check provider.',

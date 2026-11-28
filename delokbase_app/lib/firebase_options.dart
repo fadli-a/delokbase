@@ -67,11 +67,11 @@ class DefaultFirebaseOptions {
   );
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyCayiJZc3tlYftzQgXgfFkkFfU10QosAdU',
-    appId: '1:975328050443:ios:14735b64a9715213e0360e',
+    appId: '1:975328050443:ios:9fc55f4cb25e6b64e0360e',
     messagingSenderId: '975328050443',
     projectId: 'delokbase',
     storageBucket: 'delokbase.firebasestorage.app',
-    iosBundleId: 'com.example.delokbaseApp',
+    iosBundleId: 'com.delokbase.app',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
