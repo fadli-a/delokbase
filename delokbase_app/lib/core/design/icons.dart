@@ -62,7 +62,15 @@ enum DsIcons {
 
   // Report chat.
   chat(HugeIcons.strokeRoundedBubbleChat),
-  aiChat(HugeIcons.strokeRoundedAiChat02);
+  aiChat(HugeIcons.strokeRoundedAiChat02),
+
+  // Account.
+  mail(HugeIcons.strokeRoundedMail01),
+  lock(HugeIcons.strokeRoundedSquareLock02),
+  eyeOff(HugeIcons.strokeRoundedViewOffSlash),
+  google(HugeIcons.strokeRoundedGoogle),
+  login(HugeIcons.strokeRoundedLogin03),
+  logout(HugeIcons.strokeRoundedLogout03);
 
   const DsIcons(this.data);
   final List<List<dynamic>> data;

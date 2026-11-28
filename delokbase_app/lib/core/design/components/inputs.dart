@@ -20,6 +20,12 @@ class DsTextField extends StatefulWidget {
     this.keyboardType,
     this.inputFormatters,
     this.onChanged,
+    this.obscure = false,
+    this.autofillHints,
+    this.textInputAction,
+    this.onSubmitted,
+    this.trailing,
+    this.enabled = true,
   });
 
   final String label;
@@ -32,6 +38,16 @@ class DsTextField extends StatefulWidget {
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
   final ValueChanged<String>? onChanged;
+
+  /// Hides the text (passwords).
+  final bool obscure;
+  final Iterable<String>? autofillHints;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
+
+  /// Widget at the end of the field, e.g. a show-password button.
+  final Widget? trailing;
+  final bool enabled;
 
   @override
   State<DsTextField> createState() => _DsTextFieldState();
@@ -87,6 +103,13 @@ class _DsTextFieldState extends State<DsTextField> {
                   keyboardType: widget.keyboardType,
                   inputFormatters: widget.inputFormatters,
                   onChanged: widget.onChanged,
+                  obscureText: widget.obscure,
+                  enableSuggestions: !widget.obscure,
+                  autocorrect: !widget.obscure,
+                  autofillHints: widget.autofillHints,
+                  textInputAction: widget.textInputAction,
+                  onSubmitted: widget.onSubmitted,
+                  enabled: widget.enabled,
                   style: DsText.body.copyWith(color: c.textStrong),
                   cursorColor: c.textStrong,
                   decoration: InputDecoration(
@@ -102,6 +125,7 @@ class _DsTextFieldState extends State<DsTextField> {
                   widget.suffix!,
                   style: DsText.small.copyWith(fontWeight: FontWeight.w600, color: c.textSubtle),
                 ),
+              ?widget.trailing,
             ],
           ),
         ),
