@@ -81,6 +81,9 @@ void main() {
       ),
     );
     await tester.pump();
+    // Photos load after the first frame (post-frame callback), then rebuild.
+    await tester.pump();
+    await tester.pump();
     expect(find.text('Test Object'), findsOneWidget);
     expect(find.text('Ready for review'), findsOneWidget);
     expect(find.text('test-engine'), findsWidgets);
