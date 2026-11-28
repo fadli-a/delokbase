@@ -4,6 +4,8 @@ const {initializeApp} = require('firebase-admin/app');
 const {getFirestore, Timestamp} = require('firebase-admin/firestore');
 const {HttpsError, onCall} = require('firebase-functions/v2/https');
 const {onObjectFinalized} = require('firebase-functions/v2/storage');
+const {onDocumentUpdated} = require('firebase-functions/v2/firestore');
+const {getMessaging} = require('firebase-admin/messaging');
 const {defineString} = require('firebase-functions/params');
 const schema = require('./schema');
 const {estimateCost} = require('./costing');
@@ -154,4 +156,45 @@ exports.prepareReport = owned(schema.prepare, async (tx, ref, i, {review, rateVe
   }
   tx.update(ref, {review, estimate, status: 'report_pending'});
   return {estimate};
+});
+
+// Push to the owner's devices when an inspection reaches a state that needs
+// them: findings ready for review, report saved, or a failure. Devices are
+// registered by the app under users/{uid}/devices/{fcmToken}.
+const pushCopy = {
+  review_ready: i => {
+    const n = (i.detection?.findings || []).length;
+    return {
+      title: 'Detection finished',
+      body: `${i.objectName}: ${n === 0 ? 'no damage found' : `${n} finding${n === 1 ? '' : 's'} ready for review`}.`,
+    };
+  },
+  reported: i => ({title: 'Report ready', body: `${i.objectName}: the PDF report is saved.`}),
+  failed: i => ({title: 'Inspection needs attention', body: `${i.objectName}: ${i.error || 'processing failed'}.`}),
+};
+
+exports.notifyInspectionStatus = onDocumentUpdated({document: 'inspections/{id}', region}, async event => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  if (!before || !after || before.status === after.status) return;
+  const copy = pushCopy[after.status]?.(after);
+  if (!copy) return;
+  const devices = await db.collection('users').doc(after.ownerUid).collection('devices').get();
+  if (devices.empty) return;
+  const tokens = devices.docs.map(d => d.id);
+  const id = event.params.id;
+  const res = await getMessaging().sendEachForMulticast({
+    tokens,
+    notification: copy,
+    data: {inspectionId: id, status: after.status},
+    android: {priority: 'high', notification: {tag: id}},
+    apns: {payload: {aps: {sound: 'default', 'thread-id': id}}},
+    webpush: {fcmOptions: {link: '/'}, notification: {icon: '/icons/Icon-192.png', tag: id}},
+  });
+  // Drop tokens FCM says are gone (app uninstalled, signed out elsewhere).
+  const stale = res.responses
+    .map((r, i) => (!r.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token']
+      .includes(r.error?.code) ? devices.docs[i].ref : null))
+    .filter(Boolean);
+  await Promise.all(stale.map(ref => ref.delete()));
 });

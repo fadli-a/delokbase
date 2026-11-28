@@ -75,7 +75,7 @@ class _SignedInState extends State<_SignedIn> {
     future: _services,
     builder: (context, snap) {
       final services = snap.data;
-      if (services != null) return DelokApp(services: services);
+      if (services != null) return DelokApp(services: services, uid: widget.uid);
       return _Shell(
         child: snap.hasError
             ? _Failure(

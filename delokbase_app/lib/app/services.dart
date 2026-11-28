@@ -7,6 +7,7 @@ import '../data/ai/on_device_engine.dart';
 import '../data/catalog/firestore_catalog.dart';
 import '../data/firebase/firebase_backend.dart';
 import '../data/firebase/auth_service.dart';
+import '../data/firebase/push_service.dart';
 import '../data/firebase/gemini_cloud_engine.dart';
 import '../data/rag/local_guidance_retriever.dart';
 import '../domain/cost_calculator.dart';
@@ -20,6 +21,7 @@ class AppServices extends ChangeNotifier {
     required List<RateCard> rateCards,
     this.catalog,
     this.auth,
+    this.push,
   }) : _rateCards = _byCurrency(rateCards);
 
   final InspectionBackend backend;
@@ -30,7 +32,12 @@ class AppServices extends ChangeNotifier {
   /// Signed-in account; null in widget tests.
   final AuthService? auth;
 
+  /// Push notifications for this device; null where unsupported and in tests.
+  final PushService? push;
+
+  /// Unregisters push for this device, then signs out.
   Future<void> signOut() async {
+    await push?.stop();
     await auth?.signOut();
   }
   Map<String, RateCard> _rateCards;
@@ -77,6 +84,7 @@ class AppServices extends ChangeNotifier {
       rateCards: await catalog.loadRateCards(),
       catalog: catalog,
       auth: auth,
+      push: PushService.supported ? PushService() : null,
     );
   }
 }

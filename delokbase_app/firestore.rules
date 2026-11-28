@@ -11,6 +11,15 @@ service cloud.firestore {
         && request.resource.data.currency.matches('[A-Z]{3}')
         && card == request.resource.data.version + ':' + request.resource.data.currency;
     }
+    // FCM tokens for push; only the notifyInspectionStatus Function reads them.
+    match /users/{uid}/devices/{token} {
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt'])
+        && request.resource.data.token == token
+        && request.resource.data.platform in ['web', 'android', 'iOS', 'macOS']
+        && request.resource.data.updatedAt == request.time;
+    }
     match /users/{uid}/repairGuidance/{passage} {
       allow read, create: if request.auth != null && request.auth.uid == uid;
     }
