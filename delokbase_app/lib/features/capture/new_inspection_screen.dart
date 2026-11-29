@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/services.dart';
 import '../../core/design/design.dart';
 import '../../core/util/format.dart';
-import '../../data/catalog/catalog_screen.dart';
+import '../catalog/rate_card_screen.dart';
 import '../../domain/models.dart';
 import '../../domain/photos.dart';
 import 'processing_screen.dart';
@@ -279,13 +279,17 @@ class _NewInspectionScreenState extends State<NewInspectionScreen> {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Add a repair rate card before starting an inspection.'),
+                            Text(
+                              'Create a rate card first: the prices that estimates are calculated with, in your currency.',
+                              style: DsText.body,
+                            ),
+                            const SizedBox(height: DsSpace.s3),
                             DsButton(
-                              label: 'Manage inspection catalog',
-                              icon: DsIcons.book,
+                              label: 'Create rate card',
+                              icon: DsIcons.coins,
                               onPressed: () async {
                                 await Navigator.of(context)
-                                    .push(MaterialPageRoute<void>(builder: (_) => const CatalogScreen()));
+                                    .push(MaterialPageRoute<bool>(builder: (_) => const RateCardScreen()));
                                 if (mounted) setState(() {});
                               },
                             ),

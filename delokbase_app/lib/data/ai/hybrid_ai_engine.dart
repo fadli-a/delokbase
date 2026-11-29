@@ -68,6 +68,12 @@ class HybridAiEngine implements AiEngine {
   Future<List<Offset>> traceDamage(Uint8List crop, {required DamageType type, String? component}) =>
       cloud.traceDamage(crop, type: type, component: component);
 
+  /// On the device when it can write text (Gemini Nano, Apple Foundation
+  /// Models); an unusable reply falls back to the cloud.
+  @override
+  Future<RepairPlan> writePlan(String prompt, {required int itemCount}) =>
+      _route((e) => e.supportsText, (e) => e.writePlan(prompt, itemCount: itemCount));
+
   /// Masks come from the cloud segmentation model only.
   @override
   Future<List<SegmentMask>> segmentDamage(Uint8List crop, {required DamageType type, String? component}) =>

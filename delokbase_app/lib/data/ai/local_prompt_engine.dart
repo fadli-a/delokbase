@@ -19,6 +19,10 @@ abstract class LocalPromptEngine implements AiEngine {
   Future<List<Offset>> traceDamage(Uint8List crop, {required DamageType type, String? component}) async =>
       AiPrompts.parseTrace(await generate(AiPrompts.traceInstruction(type, component: component), photo: crop));
 
+  @override
+  Future<RepairPlan> writePlan(String prompt, {required int itemCount}) async =>
+      AiPrompts.parsePlan(await generate(prompt), itemCount: itemCount, engine: id);
+
   /// On-device models do not produce segmentation masks.
   @override
   Future<List<SegmentMask>> segmentDamage(Uint8List crop, {required DamageType type, String? component}) =>

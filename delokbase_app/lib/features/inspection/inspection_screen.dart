@@ -9,7 +9,8 @@ import '../../core/design/design.dart';
 import '../../core/util/format.dart';
 import '../../domain/models.dart';
 import '../../domain/services.dart';
-import '../review/review_screen.dart';
+import '../catalog/rate_card_screen.dart';
+import '../review/approve_screen.dart';
 import 'pipeline.dart';
 import 'report_chat.dart';
 import '../../core/telemetry.dart';
@@ -34,9 +35,7 @@ class _InspectionScreenState extends State<InspectionScreen> {
 
   List<Uint8List>? _photos;
   int _selected = 0;
-  List<GuidanceExcerpt> _excerpts = const [];
   String? _busy; // which action is running
-  bool _guidanceRequested = false;
 
   String? _photoError;
 
@@ -77,59 +76,24 @@ class _InspectionScreenState extends State<InspectionScreen> {
 
   Future<void> _detect() => _guard('detect', () => _pipeline.detect(widget.inspectionId, photos: _photos));
 
-  Future<void> _guidance(Inspection i) => _guard('guidance', () async {
-    final type = i.review?.damageType ?? i.primaryFinding?.type ?? DamageType.other;
-    final (_, excerpts) = await _pipeline.guidance(
-      i.id,
-      type: type,
-      component: i.review?.component ?? i.primaryFinding?.component ?? objectElements.last,
-      material: i.review?.material ?? i.primaryFinding?.material ?? ObjectMaterial.other,
-      severity: i.review?.severity ?? i.primaryFinding?.severity ?? Severity.moderate,
-      description: i.primaryFinding?.description,
-    );
-    if (mounted) setState(() => _excerpts = excerpts);
-  });
-
-  Future<void> _review(Inspection i) async {
+  /// 07 → 08 → 08b: the inspector approves the damages, the server prices
+  /// them, then the model writes the repair and prevention plan.
+  Future<void> _approve(Inspection i) async {
     final review = await Navigator.of(context).push<Review>(
       MaterialPageRoute(
-        builder: (_) => ReviewScreen(inspection: i, photos: _photos ?? const [], initialPhoto: _selected),
+        settings: const RouteSettings(name: 'approve'),
+        builder: (_) => ApproveScreen(inspection: i, photos: _photos ?? const [], initialPhoto: _selected),
       ),
     );
     if (review == null || !mounted) return;
-    final preview = _s.rateCardFor(i.currency).estimate(review, additional: i.additionalCosts);
-    await DsSheet.show<void>(
-      context,
-      title: 'Confirm estimate',
-      confirmLabel: 'Approve & calculate',
-      onConfirm: () {
-        Navigator.of(context).pop();
-        unawaited(
-          _guard('estimate', () async {
-            // Guidance should follow the type and material the inspector confirmed.
-            final f = i.primaryFinding;
-            if (i.guidance == null ||
-                (review.damageType != f?.type ||
-                    review.material != f?.material ||
-                    review.component != f?.component ||
-                    review.severity != f?.severity)) {
-              final (_, ex) = await _pipeline.guidance(
-                i.id,
-                type: review.damageType,
-                component: review.component,
-                material: review.material,
-                severity: review.severity,
-                description: review.notes,
-              );
-              if (mounted) setState(() => _excerpts = ex);
-            }
-            await _pipeline.estimate(i, review);
-          }),
-        );
-      },
-      body: (context) => _EstimateTable(estimate: preview, review: review),
-    );
+    await _guard('approve', () async {
+      final estimate = await _pipeline.estimate(i, review);
+      if (mounted) setState(() => _busy = 'plan');
+      await _pipeline.plan(i.copyWith(status: InspectionStatus.reportPending, review: review, estimate: estimate));
+    });
   }
+
+  Future<void> _writePlan(Inspection i) => _guard('plan', () => _pipeline.plan(i));
 
   Future<void> _confirmNoDamage(Inspection i) async {
     await DsSheet.show<void>(
@@ -188,14 +152,6 @@ class _InspectionScreenState extends State<InspectionScreen> {
             _loadedSlots = i.photoCount;
             WidgetsBinding.instance.addPostFrameCallback((_) => _loadPhotos());
           }
-          // 06 runs by itself once findings arrive.
-          if (i.status == InspectionStatus.reviewReady &&
-              i.guidance == null &&
-              !_guidanceRequested &&
-              i.primaryFinding != null) {
-            _guidanceRequested = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) => _guidance(i));
-          }
           // The report chat floats over the page (Messenger-style chat head).
           return Stack(
             children: [
@@ -253,48 +209,56 @@ class _InspectionScreenState extends State<InspectionScreen> {
                         ),
                         _Section(
                           number: '06',
-                          title: 'Repair guidance',
-                          icon: DsIcons.book,
-                          trailing: i.guidance == null ? null : DsBadge(engineLabel(i.guidance!.engine)),
-                          child: _Guidance(
-                            inspection: i,
-                            excerpts: _excerpts,
-                            busy: _busy == 'guidance',
-                            onGenerate:
-                                _busy == null && i.status == InspectionStatus.reviewReady && i.primaryFinding != null
-                                ? () => _guidance(i)
-                                : null,
-                          ),
-                        ),
-                        _Section(
-                          number: '07 · 08',
-                          title: 'Review, measure & estimate',
+                          title: 'Approve & estimate',
                           icon: DsIcons.ruler,
-                          child: _ReviewAndCost(
+                          child: _Approval(
                             inspection: i,
-                            busy: _busy == 'estimate',
+                            busy: _busy == 'approve',
                             onNoDamage:
                                 _busy == null &&
                                     i.status == InspectionStatus.reviewReady &&
                                     i.detection?.findings.isEmpty == true
                                 ? () => _confirmNoDamage(i)
                                 : null,
-                            onReview:
+                            onApprove:
                                 _busy == null &&
                                     i.status == InspectionStatus.reviewReady &&
+                                    i.detection?.findings.isNotEmpty == true &&
                                     _s.rateCards.containsKey(i.currency)
-                                ? () => _review(i)
+                                ? () => _approve(i)
+                                : null,
+                            onCreateRateCard: _busy == null && i.status == InspectionStatus.reviewReady
+                                ? () => Navigator.of(context).push(
+                                    MaterialPageRoute<bool>(builder: (_) => RateCardScreen(currency: i.currency)),
+                                  )
                                 : null,
                           ),
                         ),
                         _Section(
-                          number: '09 · 10',
+                          number: '07',
+                          title: 'Repair & prevention',
+                          icon: DsIcons.book,
+                          trailing: i.plan == null ? null : DsBadge(engineLabel(i.plan!.engine)),
+                          child: _Plan(
+                            inspection: i,
+                            busy: _busy == 'plan',
+                            onWrite:
+                                _busy == null && i.status == InspectionStatus.reportPending && i.review != null
+                                ? () => _writePlan(i)
+                                : null,
+                          ),
+                        ),
+                        _Section(
+                          number: '08',
                           title: 'PDF report',
                           icon: DsIcons.file,
                           child: _Report(
                             inspection: i,
                             busy: _busy,
-                            onGenerate: _busy == null && i.status == InspectionStatus.reportPending
+                            onGenerate:
+                                _busy == null &&
+                                    i.status == InspectionStatus.reportPending &&
+                                    (i.plan != null || i.review == null)
                                 ? () => _report(i)
                                 : null,
                             onShare: _busy == null && i.status == InspectionStatus.reported ? () => _share(i) : null,
@@ -639,96 +603,37 @@ class _Findings extends StatelessWidget {
   }
 }
 
-class _Guidance extends StatelessWidget {
-  const _Guidance({required this.inspection, required this.excerpts, required this.busy, required this.onGenerate});
-  final Inspection inspection;
-  final List<GuidanceExcerpt> excerpts;
-  final bool busy;
-  final VoidCallback? onGenerate;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.ds;
-    final g = inspection.guidance;
-    if (busy) {
-      return const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          DsSkeleton(height: 12),
-          SizedBox(height: 8),
-          FractionallySizedBox(widthFactor: .8, child: DsSkeleton(height: 12)),
-          SizedBox(height: 8),
-          FractionallySizedBox(widthFactor: .6, child: DsSkeleton(height: 12)),
-        ],
-      );
-    }
-    if (g == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Find guideline excerpts for the damage type, then summarize them with a text model.',
-            style: DsText.body,
-          ),
-          const SizedBox(height: DsSpace.s4),
-          DsButton(
-            label: 'Find guidance',
-            icon: DsIcons.book,
-            variant: DsButtonVariant.secondary,
-            onPressed: onGenerate,
-          ),
-        ],
-      );
-    }
-    final byId = {for (final e in excerpts) e.id: e};
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SelectableText(g.text, style: DsText.body.copyWith(color: c.text)),
-        const SizedBox(height: DsSpace.s4),
-        if (g.sources.isNotEmpty) const DsSectionTag('Sources'),
-        for (final s in g.sources)
-          DsAccordionItem(
-            title: '${s['source']} · ${s['title']}',
-            child: Text(
-              s['text'] as String? ?? byId[s['id']]?.text ?? 'Passage text was not recorded with this report.',
-              style: DsText.body,
-            ),
-          ),
-        const SizedBox(height: DsSpace.s3),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: DsButton(
-            label: 'Refresh',
-            icon: DsIcons.refresh,
-            size: DsButtonSize.sm,
-            variant: DsButtonVariant.ghost,
-            onPressed: onGenerate,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ReviewAndCost extends StatelessWidget {
-  const _ReviewAndCost({
+class _Approval extends StatelessWidget {
+  const _Approval({
     required this.inspection,
     required this.busy,
-    required this.onReview,
+    required this.onApprove,
     required this.onNoDamage,
+    this.onCreateRateCard,
   });
   final Inspection inspection;
   final bool busy;
-  final VoidCallback? onReview;
+  final VoidCallback? onApprove;
   final VoidCallback? onNoDamage;
+
+  /// Opens the rate card editor when the inspection's currency has none.
+  final VoidCallback? onCreateRateCard;
 
   @override
   Widget build(BuildContext context) {
-    final r = inspection.review;
-    final e = inspection.estimate;
-    if (busy) return const Center(child: DsSpinner());
-    if (r == null && e != null && e.lines.isEmpty && inspection.detection?.findings.isEmpty == true) {
+    final i = inspection;
+    final r = i.review;
+    final e = i.estimate;
+    if (busy) {
+      return const Row(
+        children: [
+          DsSpinner(),
+          SizedBox(width: DsSpace.s3),
+          Expanded(child: Text('Pricing the approved damages…')),
+        ],
+      );
+    }
+    if (r == null && e != null && e.lines.isEmpty) {
       return Text('Inspector confirmed no visible damage. Estimated repair cost: ${Fmt.money(e.total, e.currency)}.');
     }
     if (r == null || e == null) {
@@ -736,10 +641,12 @@ class _ReviewAndCost extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            !ServicesScope.of(context).rateCards.containsKey(inspection.currency)
-                ? 'Add a rate card for ${inspection.currency} in the inspection catalog to price this inspection.'
-                : 'Confirm the element, material, and damage type, then measure the area on the photo with a calibrated '
-                      'scale or enter a field measurement. The server prices it from the rate card.',
+            !ServicesScope.of(context).rateCards.containsKey(i.currency)
+                ? 'There is no ${i.currency} rate card yet. Create one with the prices you use, then approve the damages.'
+                : i.status == InspectionStatus.reviewReady
+                ? 'Check every damage area first (Edit damage areas). Then approve them: set the photo scale to measure '
+                      'each area, or enter field measurements. The report is built only from what you approve.'
+                : 'Available once detection is done.',
             style: DsText.body,
           ),
           const SizedBox(height: DsSpace.s4),
@@ -747,32 +654,18 @@ class _ReviewAndCost extends StatelessWidget {
             DsButton(label: 'Confirm no visible damage', icon: DsIcons.check, onPressed: onNoDamage),
             const SizedBox(height: DsSpace.s2),
           ],
-          DsButton(label: 'Review & measure', icon: DsIcons.ruler, onPressed: onReview),
+          if (!ServicesScope.of(context).rateCards.containsKey(i.currency) && onCreateRateCard != null)
+            DsButton(label: 'Create ${i.currency} rate card', icon: DsIcons.coins, onPressed: onCreateRateCard)
+          else
+            DsButton(label: 'Approve damages', icon: DsIcons.ruler, onPressed: onApprove),
         ],
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _EstimateTable(estimate: e, review: r),
-        if (onReview != null) ...[
-          const SizedBox(height: DsSpace.s3),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: DsButton(
-              label: 'Edit review',
-              icon: DsIcons.ruler,
-              size: DsButtonSize.sm,
-              variant: DsButtonVariant.secondary,
-              onPressed: onReview,
-            ),
-          ),
-        ],
-      ],
-    );
+    return _EstimateTable(estimate: e, review: r);
   }
 }
 
+/// One row per approved damage, then fees and the total.
 class _EstimateTable extends StatelessWidget {
   const _EstimateTable({required this.estimate, required this.review});
   final CostEstimate estimate;
@@ -781,39 +674,182 @@ class _EstimateTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ds;
-    final line = estimate.lines.first;
+    String money(double v) => Fmt.money(v, estimate.currency);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DsKeyValue(label: 'Element', value: Text(review.component)),
-        DsKeyValue(label: 'Material', value: Text(review.material.label)),
-        DsKeyValue(label: 'Damage', value: Text('${review.damageType.label} · ${review.severity.label}')),
-        DsKeyValue(
-          label: review.measurement.method == MeasureMethod.photo ? 'Quantity (photo)' : 'Quantity (field)',
-          value: Text(Fmt.qty(line.quantity, line.unit)),
-        ),
-        DsKeyValue(
-          label: 'Unit rate',
-          value: Text('${Fmt.money(line.unitRate, estimate.currency)} / ${Fmt.unit(line.unit)}'),
-        ),
-        DsKeyValue(label: 'Subtotal', value: Text(Fmt.money(estimate.subtotal, estimate.currency))),
-        for (final f in estimate.fees.entries)
-          DsKeyValue(label: f.key, value: Text(Fmt.money(f.value, estimate.currency))),
+        for (final (k, line) in estimate.lines.indexed) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 24, child: Text('${k + 1}.', style: DsText.bodyStrong.copyWith(color: c.textStrong))),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(line.label, style: DsText.bodyStrong.copyWith(color: c.textStrong)),
+                    Text(
+                      [
+                        '${Fmt.qty(line.quantity, line.unit)} × ${money(line.unitRate)}',
+                        if (k < review.items.length)
+                          review.items[k].method == MeasureMethod.photo
+                              ? 'measured on photo ${review.items[k].photoIndex + 1}'
+                              : 'field measurement',
+                      ].join(' · '),
+                      style: DsText.small.copyWith(color: c.textSubtle, fontWeight: FontWeight.w400),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: DsSpace.s3),
+              Text(money(line.amount), style: DsText.bodyStrong.copyWith(color: c.textStrong)),
+            ],
+          ),
+          const SizedBox(height: DsSpace.s3),
+        ],
+        DsKeyValue(label: 'Subtotal', value: Text(money(estimate.subtotal))),
+        for (final f in estimate.fees.entries) DsKeyValue(label: f.key, value: Text(money(f.value))),
         const SizedBox(height: DsSpace.s3),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Expanded(
-              child: DsStat(label: 'Estimated total', value: Fmt.money(estimate.total, estimate.currency), size: 28),
-            ),
+            Expanded(child: DsStat(label: 'Estimated total', value: money(estimate.total), size: 28)),
             DsBadge('${estimate.currency} · rate ${estimate.rateVersion}'),
           ],
         ),
-        const SizedBox(height: DsSpace.s2),
+        if (review.notes.isNotEmpty) ...[
+          const SizedBox(height: DsSpace.s2),
+          Text(review.notes, style: DsText.small.copyWith(color: c.textSubtle, fontWeight: FontWeight.w400)),
+        ],
+      ],
+    );
+  }
+}
+
+/// The model's repair and prevention plan for the approved damages.
+class _Plan extends StatelessWidget {
+  const _Plan({required this.inspection, required this.busy, required this.onWrite});
+  final Inspection inspection;
+  final bool busy;
+  final VoidCallback? onWrite;
+
+  static DsTone _tone(RepairPriority p) => switch (p) {
+    RepairPriority.immediate => DsTone.danger,
+    RepairPriority.soon => DsTone.warning,
+    RepairPriority.planned => DsTone.info,
+    RepairPriority.monitor => DsTone.success,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ds;
+    final i = inspection;
+    final r = i.review;
+    final plan = i.plan;
+    if (busy) {
+      return const Row(
+        children: [
+          DsSpinner(),
+          SizedBox(width: DsSpace.s3),
+          Expanded(child: Text('Writing the repair and prevention plan…')),
+        ],
+      );
+    }
+    if (i.estimate != null && r == null) {
+      return Text('No damage was approved, so there is nothing to repair.', style: DsText.body);
+    }
+    if (plan == null || r == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            i.status == InspectionStatus.reportPending
+                ? 'The repair and prevention plan could not be written yet.'
+                : 'Written by AI after you approve the damages: how to repair each one and how to keep it from coming back.',
+            style: DsText.body,
+          ),
+          if (onWrite != null) ...[
+            const SizedBox(height: DsSpace.s4),
+            DsButton(label: 'Write plan', icon: DsIcons.sparkle, onPressed: onWrite),
+          ],
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (plan.summary.isNotEmpty) ...[
+          Text(plan.summary, style: DsText.body.copyWith(color: c.textStrong)),
+          const SizedBox(height: DsSpace.s4),
+        ],
+        for (final p in plan.items)
+          if (p.item < r.items.length)
+            Padding(
+              padding: const EdgeInsets.only(bottom: DsSpace.s4),
+              child: Container(
+                padding: const EdgeInsets.all(DsSpace.s4),
+                decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(DsRadius.lg)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${p.item + 1}. ${r.items[p.item].label} · ${r.items[p.item].component}',
+                            style: DsText.bodyStrong.copyWith(color: c.textStrong),
+                          ),
+                        ),
+                        DsBadge(p.priority.label, tone: _tone(p.priority)),
+                      ],
+                    ),
+                    const SizedBox(height: DsSpace.s3),
+                    Text('Repair', style: DsText.small.copyWith(fontWeight: FontWeight.w600, color: c.textStrong)),
+                    for (final (n, step) in p.repair.indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text('${n + 1}. $step', style: DsText.body),
+                      ),
+                    if (p.prevention.isNotEmpty) ...[
+                      const SizedBox(height: DsSpace.s3),
+                      Text(
+                        'Prevention',
+                        style: DsText.small.copyWith(fontWeight: FontWeight.w600, color: c.textStrong),
+                      ),
+                      for (final step in p.prevention)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text('• $step', style: DsText.body),
+                        ),
+                    ],
+                    if (p.sources.isNotEmpty) ...[
+                      const SizedBox(height: DsSpace.s2),
+                      Text(
+                        'Sources: ${p.sources.join('; ')}',
+                        style: DsText.small.copyWith(fontSize: DsFontSize.xs, color: c.textSubtle),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
         Text(
-          line.label,
+          'AI-written advice. Check it with a qualified engineer before work starts.',
           style: DsText.small.copyWith(color: c.textSubtle, fontWeight: FontWeight.w400),
         ),
+        if (onWrite != null) ...[
+          const SizedBox(height: DsSpace.s3),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: DsButton(
+              label: 'Rewrite plan',
+              icon: DsIcons.refresh,
+              size: DsButtonSize.sm,
+              variant: DsButtonVariant.secondary,
+              onPressed: onWrite,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -837,8 +873,10 @@ class _Report extends StatelessWidget {
           reported
               ? 'The PDF is stored privately. Share or print it from here.'
               : i.status == InspectionStatus.reportPending
-              ? 'Built from the approved snapshot: photos, findings, guidance, and cost.'
-              : 'Available once the estimate is approved.',
+              ? (i.plan == null && i.review != null
+                    ? 'Write the repair plan first; the PDF includes it.'
+                    : 'Built from what you approved: annotated photos, damages, quantities, costs, repair and prevention.')
+              : 'Available once the damages are approved.',
           style: DsText.body,
         ),
         const SizedBox(height: DsSpace.s4),

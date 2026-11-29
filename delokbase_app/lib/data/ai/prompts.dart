@@ -201,6 +201,136 @@ If the damage is not visible in this image, return {"outline":[]}.
     return _outline(decoded['outline'], max: 80);
   }
 
+  /// 08b · The repair and prevention plan, written after approval. Every
+  /// number comes from the approved review and the server's estimate; the
+  /// model only advises. [references] are catalog passages per approved
+  /// item, cited as S1, S2… in the reply.
+  static String planPrompt(
+    Inspection i,
+    Review review,
+    CostEstimate? estimate, {
+    required List<GuidanceExcerpt> references,
+    required Map<int, List<String>> referencesByItem,
+  }) {
+    final b = StringBuffer()
+      ..writeln('You are a building and asset maintenance engineer writing the repair section of an inspection report.')
+      ..writeln()
+      ..writeln('INSPECTION')
+      ..writeln('Object: ${i.objectName}${i.location.isEmpty ? '' : '; location: ${i.location}'}'
+          '${i.weather == null ? '' : '; weather: ${i.weather!.label}'}.')
+      ..writeln()
+      ..writeln('APPROVED DAMAGES (quantities and costs are final: never change or invent numbers)');
+    for (var k = 0; k < review.items.length; k++) {
+      final it = review.items[k];
+      final line = estimate != null && k < estimate.lines.length ? estimate.lines[k] : null;
+      final refs = referencesByItem[k] ?? const [];
+      b.writeln('[$k] ${it.label} (${it.type.label}) on ${it.component}, ${it.material.label.toLowerCase()}, '
+          'severity ${it.severity.label.toLowerCase()}; quantity ${_qty(it.quantity)} ${it.unit}'
+          '${line == null ? '' : '; estimated cost ${_qty(line.amount)} ${estimate!.currency}'}'
+          '${refs.isEmpty ? '' : '; references ${refs.join(', ')}'}.');
+    }
+    if (references.isNotEmpty) {
+      b
+        ..writeln()
+        ..writeln('REFERENCES (cite by id; use only these)');
+      for (var n = 0; n < references.length; n++) {
+        final r = references[n];
+        b.writeln('[S${n + 1}] ${r.source} - ${r.title}: ${r.text}');
+      }
+    }
+    b
+      ..writeln()
+      ..writeln('For each damage give:')
+      ..writeln('- priority: "immediate" (safety risk or fast deterioration), "soon" (within 3 months), '
+          '"planned" (next maintenance cycle) or "monitor".')
+      ..writeln('- repair: 3 to 6 short, ordered steps (preparation, method, materials, quality check) '
+          'suited to the material and severity.')
+      ..writeln('- prevention: 2 to 4 measures that stop it coming back by addressing the cause '
+          '(water, cover, coating, drainage, loads, ventilation, maintenance).')
+      ..writeln('- sources: the reference ids you used, e.g. ["S1"]; [] when none.')
+      ..writeln('When no reference covers a damage, give sound general practice and end the repair steps '
+          'with "Verify with a qualified engineer."')
+      ..writeln('Then a summary of 2 to 3 sentences for the owner: what is most urgent and why.')
+      ..writeln('Reply ONLY with JSON: {"summary":"...","items":[{"item":0,"priority":"soon",'
+          '"repair":["..."],"prevention":["..."],"sources":["S1"]}]}. Write in English.');
+    return b.toString();
+  }
+
+  static String _qty(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+  /// JSON Schema for [planPrompt].
+  static final Map<String, Object?> planSchema = {
+    'type': 'object',
+    'properties': {
+      'summary': {'type': 'string'},
+      'items': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'properties': {
+            'item': {'type': 'integer'},
+            'priority': {
+              'type': 'string',
+              'enum': RepairPriority.values.map((p) => p.wire).toList(),
+            },
+            'repair': {'type': 'array', 'items': {'type': 'string'}},
+            'prevention': {'type': 'array', 'items': {'type': 'string'}},
+            'sources': {'type': 'array', 'items': {'type': 'string'}},
+          },
+          'required': ['item', 'priority', 'repair', 'prevention'],
+        },
+      },
+    },
+    'required': ['summary', 'items'],
+  };
+
+  /// A plan from the model's reply, trimmed to what the server accepts:
+  /// one entry per approved item (missing ones get an on-site note),
+  /// at most 10 steps of 600 characters each. Throws when there is no plan.
+  static RepairPlan parsePlan(String raw, {required int itemCount, required String engine}) {
+    final start = raw.indexOf('{');
+    final end = raw.lastIndexOf('}');
+    if (start < 0 || end <= start) throw const FormatException('Missing plan JSON.');
+    final decoded = jsonDecode(raw.substring(start, end + 1));
+    if (decoded is! Map || decoded['items'] is! List) throw const FormatException('Expected a plan with items.');
+    List<String> steps(Object? v, int max) => [
+      for (final s in (v is List ? v : const []))
+        if ('$s'.trim().isNotEmpty) '$s'.trim().length > 600 ? '$s'.trim().substring(0, 600) : '$s'.trim(),
+    ].take(max).toList();
+    final byItem = <int, PlanItem>{};
+    for (final e in decoded['items'] as List) {
+      if (e is! Map) continue;
+      final k = e['item'];
+      if (k is! num || k < 0 || k >= itemCount || byItem.containsKey(k.toInt())) continue;
+      final repair = steps(e['repair'], 10);
+      if (repair.isEmpty) continue;
+      byItem[k.toInt()] = PlanItem(
+        item: k.toInt(),
+        priority: RepairPriority.fromWire(e['priority']),
+        repair: repair,
+        prevention: steps(e['prevention'], 10),
+        sources: steps(e['sources'], 10).map((s) => s.length > 400 ? s.substring(0, 400) : s).toList(),
+      );
+    }
+    if (byItem.isEmpty && itemCount > 0) throw const FormatException('The plan covers none of the damages.');
+    final summary = '${decoded['summary'] ?? ''}'.trim();
+    return RepairPlan(
+      summary: summary.length > 4000 ? summary.substring(0, 4000) : summary,
+      items: [
+        for (var k = 0; k < itemCount; k++)
+          byItem[k] ??
+              PlanItem(
+                item: k,
+                priority: RepairPriority.planned,
+                repair: const ['No advice was generated for this damage. Assess it on site with a qualified engineer.'],
+                prevention: const [],
+              ),
+      ],
+      engine: engine,
+      at: DateTime.now(),
+    );
+  }
+
   static String guidancePrompt({
     required DamageType type,
     required String component,

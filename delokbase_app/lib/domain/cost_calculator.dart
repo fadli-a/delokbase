@@ -2,6 +2,81 @@ import 'dart:math' as math;
 
 import 'models.dart';
 
+/// The inspector's own unit rate, saved in `users/{uid}/rateOverrides` and
+/// reused: for one damage name on one element, for a damage type on one
+/// element, or for a damage type everywhere (`*` = any). The most specific
+/// match wins over the rate card; the server applies the same rule.
+class RateOverride {
+  const RateOverride({
+    required this.id,
+    required this.currency,
+    required this.category,
+    required this.element,
+    required this.name,
+    required this.unit,
+    required this.unitRate,
+    required this.label,
+    required this.source,
+  });
+
+  static const any = '*';
+
+  final String id;
+  final String currency;
+  final DamageType category;
+  final String element;
+  final String name;
+  final String unit;
+  final double unitRate;
+  final String label;
+  final String source;
+
+  /// Own name and element (3) > own name (2) > element (1) > type (0).
+  int get specificity => (element != any ? 1 : 0) + (name != any ? 2 : 0);
+
+  bool matches(DamageType type, String component, String damageName) =>
+      category == type &&
+      (element == any || element == component) &&
+      (name == any || name.toLowerCase() == damageName.toLowerCase());
+
+  /// Stable document id for a scope, so saving again updates it.
+  static String keyOf(String currency, DamageType category, String element, String name) {
+    String slug(String s) => s == any ? 'any' : s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+    return '$currency~${category.wire}~${slug(element)}~${slug(name)}';
+  }
+
+  Map<String, Object?> toMap() => {
+    'currency': currency,
+    'category': category.wire,
+    'element': element,
+    'name': name,
+    'unit': unit,
+    'unitRate': unitRate,
+    'label': label,
+    'source': source,
+  };
+
+  static RateOverride? tryFrom(String id, Map<String, Object?> m) {
+    final rate = m['unitRate'];
+    if (rate is! num || !DamageType.values.any((t) => t.wire == m['category'])) return null;
+    if (!const ['m', 'm2', 'unit'].contains(m['unit'])) return null;
+    return RateOverride(
+      id: id,
+      currency: '${m['currency']}',
+      category: DamageType.fromWire(m['category'] as String?),
+      element: (m['element'] as String?) ?? any,
+      name: (m['name'] as String?) ?? any,
+      unit: m['unit'] as String,
+      unitRate: rate.toDouble(),
+      label: (m['label'] as String?) ?? '',
+      source: (m['source'] as String?) ?? '',
+    );
+  }
+}
+
+/// A resolved unit rate for one damage.
+typedef ResolvedRate = ({String label, String unit, double unitRate, bool custom});
+
 /// 08 · Rate card: unit rates per damage type, a severity factor, and fees,
 /// all in one currency. There is one card per currency (no conversion): the
 /// inspection's currency picks the card.
@@ -18,6 +93,7 @@ class RateCard {
     required this.taxPct,
     this.taxLabel = 'VAT',
     this.minorUnits = 0,
+    this.source = '',
   });
 
   final String version;
@@ -33,6 +109,42 @@ class RateCard {
 
   /// Decimal places money is rounded to: 0 for IDR, 2 for USD/SGD.
   final int minorUnits;
+
+  /// Where the prices come from (a quote, a published price list).
+  final String source;
+
+  /// The inspector's own card (versions start with `personal-`), not the
+  /// project's shared one.
+  bool get personal => version.startsWith('personal-');
+
+  /// The same card under another version (saving makes a new version).
+  RateCard withVersion(String v) => RateCard(
+    version: v,
+    currency: currency,
+    items: items,
+    severityFactor: severityFactor,
+    mobilization: mobilization,
+    overheadPct: overheadPct,
+    taxPct: taxPct,
+    taxLabel: taxLabel,
+    minorUnits: minorUnits,
+    source: source,
+  );
+
+  /// The Firestore document (`rateCards`, `users/{uid}/rateCards`).
+  Map<String, Object?> toJson() => {
+    'version': version,
+    'currency': currency,
+    'minorUnits': minorUnits,
+    'items': {
+      for (final e in items.entries)
+        e.key.wire: {'label': e.value.label, 'unit': e.value.unit, 'unitRate': e.value.unitRate},
+    },
+    'severityFactor': {for (final e in severityFactor.entries) e.key.wire: e.value},
+    'fees': {'mobilization': mobilization, 'overheadPct': overheadPct, 'taxPct': taxPct, 'taxLabel': taxLabel},
+    'source': source,
+    'active': true,
+  };
 
   /// Key used to look a card up: `2026-11:IDR`.
   String get key => keyOf(version, currency);
@@ -62,6 +174,7 @@ class RateCard {
       overheadPct: (fees['overheadPct'] as num).toDouble(),
       taxPct: (fees['taxPct'] as num).toDouble(),
       taxLabel: (fees['taxLabel'] as String?) ?? 'VAT',
+      source: (j['source'] as String?) ?? '',
     );
   }
 
@@ -86,28 +199,51 @@ class RateCard {
   CostEstimate estimate(
     Review review, {
     Map<AdditionalCost, double> additional = const {},
+    List<RateOverride> overrides = const [],
   }) => _price([
-    _line(
-      review.damageType,
-      review.severity,
-      review.component,
-      review.measurement.quantity,
-    ),
+    for (final item in review.items)
+      _line(item.type, item.severity, item.component, item.quantity, name: item.label, overrides: overrides),
   ], additional);
+
+  /// Whether this card can price [type] (has a rate for it).
+  bool prices(DamageType type) => items.containsKey(type);
+
+  /// The rate for one damage: the most specific custom rate in this
+  /// currency, else the card's rate for the type; null when neither exists.
+  ResolvedRate? rateFor(
+    DamageType type, {
+    required String element,
+    required String name,
+    List<RateOverride> overrides = const [],
+  }) {
+    RateOverride? best;
+    for (final o in overrides) {
+      if (o.currency != currency || !o.matches(type, element, name)) continue;
+      if (best == null || o.specificity > best.specificity) best = o;
+    }
+    if (best != null) return (label: best.label, unit: best.unit, unitRate: best.unitRate, custom: true);
+    final item = items[type];
+    return item == null ? null : (label: item.label, unit: item.unit, unitRate: item.unitRate, custom: false);
+  }
 
   CostLine _line(
     DamageType type,
     Severity severity,
     String component,
-    double quantity,
-  ) {
-    final item = _itemFor(type);
+    double quantity, {
+    String? name,
+    List<RateOverride> overrides = const [],
+  }) {
+    final rate =
+        rateFor(type, element: component, name: name ?? type.label, overrides: overrides) ??
+        (throw StateError('No quote for ${type.label}.'));
     final factor = severityFactor[severity] ?? 1;
+    final what = name == null || name == rate.label ? rate.label : '$name · ${rate.label}';
     return CostLine(
-      label: '${item.label} · $component (${severity.label})',
+      label: '$what · $component (${severity.label})',
       quantity: quantity,
-      unit: item.unit,
-      unitRate: _round(item.unitRate * factor),
+      unit: rate.unit,
+      unitRate: _round(rate.unitRate * factor),
     );
   }
 

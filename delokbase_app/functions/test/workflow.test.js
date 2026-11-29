@@ -27,8 +27,11 @@ const card = {
   source: 'Test fixture', active: true,
 };
 const review = {
-  component: 'Wall', material: 'masonry', damageType: 'crack', severity: 'moderate', notes: '',
-  measurement: {method: 'field', unit: 'm', quantity: 2, photoIndex: 0, outline: [], referenceLengthM: null},
+  items: [{
+    type: 'crack', label: 'Crack', component: 'Wall', material: 'masonry', severity: 'moderate',
+    photoIndex: 0, quantity: 2, unit: 'm', method: 'field', outline: [], findingIndex: 0,
+  }],
+  scales: [], notes: '',
 };
 before(async () => {
   clients = await initializeTestEnvironment({

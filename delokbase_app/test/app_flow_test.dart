@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:convert';
 
@@ -19,6 +18,7 @@ import 'package:delokbase_app/features/inspection/edit_damage_screen.dart';
 import 'package:delokbase_app/features/inspection/inspection_screen.dart';
 import 'package:delokbase_app/features/inspection/photo_crop.dart';
 import 'package:delokbase_app/features/inspection/pipeline.dart';
+import 'package:delokbase_app/features/review/approve_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,7 +57,7 @@ void main() {
     expect(find.text('No estimates yet'), findsOneWidget);
   });
 
-  testWidgets('detected inspection shows findings, then guidance with sources', (tester) async {
+  testWidgets('detected inspection shows findings, then asks for approval', (tester) async {
     // Tall viewport so every lazily-built section is laid out.
     tester.view.physicalSize = const Size(900, 4000);
     tester.view.devicePixelRatio = 1;
@@ -101,12 +101,11 @@ void main() {
     expect(find.text('Overlay off'), findsOneWidget);
     expect(find.textContaining('Photo 2 · '), findsWidgets);
 
-    // 06 starts by itself; let the async request finish.
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 500));
-    }
-    expect(find.text('Sources'), findsOneWidget);
-    expect(find.textContaining('Test manual'), findsWidgets);
+    // The report waits for the inspector: approve, then the AI plan.
+    expect(find.text('Approve & estimate'), findsOneWidget);
+    expect(find.text('Approve damages'), findsOneWidget);
+    expect(find.text('Repair & prevention'), findsOneWidget);
+    expect(find.text('Edit damage areas'), findsOneWidget);
   });
 
   testWidgets('new inspection: currency select lists rate-card currencies and switches', (tester) async {
@@ -158,8 +157,12 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Manage inspection catalog'), findsOneWidget);
+    expect(find.text('Create rate card'), findsOneWidget);
     expect(find.text('Indonesian rupiah'), findsNothing);
+    // It opens the rate card editor, where the inspector picks the currency.
+    await tester.tap(find.text('Create rate card'));
+    await tester.pumpAndSettle();
+    expect(find.text('New rate card'), findsOneWidget);
   });
 
   testWidgets('stat cards count inspections and findings', (tester) async {
@@ -236,8 +239,7 @@ void main() {
     expect(find.byType(InspectionScreen), findsOneWidget);
     expect(find.byType(ProcessingScreen), findsNothing);
     expect(find.text('Pump P-3'), findsOneWidget);
-    // The report starts guidance on its own; let it finish before teardown.
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('report chat answers from the open report', (tester) async {
@@ -536,5 +538,206 @@ void main() {
     expect(f.box!.right, closeTo(truth.right, .03));
     expect(f.box!.top, closeTo(truth.top, .03));
     expect(f.box!.bottom, closeTo(truth.bottom, .03));
+  });
+
+  testWidgets('approve screen measures from the field and returns every included damage', (tester) async {
+    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final s = testServices();
+    late Inspection detected;
+    await tester.runAsync(() async {
+      final p = InspectionPipeline(s);
+      final id = await p.beginAndUpload(requestId: 'approve', objectName: 'Wall', location: '', photos: [_png1x1], currency: 'IDR');
+      await p.detect(id);
+      detected = await s.backend.watchInspection(id).first;
+    });
+    Review? result;
+    await tester.pumpWidget(
+      ServicesScope(
+        services: s,
+        child: MaterialApp(
+          theme: DsTheme.light(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async => result = await Navigator.of(context).push<Review>(
+                  MaterialPageRoute(builder: (_) => ApproveScreen(inspection: detected, photos: [_png1x1])),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Approve damages'), findsOneWidget);
+    // A crack is priced per metre; without a photo scale it needs a field measurement.
+    expect(find.textContaining('Set the scale on photo 1'), findsOneWidget);
+    await tester.enterText(
+      find.descendant(of: find.widgetWithText(DsTextField, 'Field measurement'), matching: find.byType(TextField)),
+      '2.5',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Approve 1 damage'));
+    await tester.pumpAndSettle();
+    expect(result!.items.single.quantity, 2.5);
+    expect(result!.items.single.unit, 'm');
+    expect(result!.items.single.method, MeasureMethod.field);
+    expect(result!.items.single.findingIndex, 0);
+  });
+
+  testWidgets('approval prices every damage, the AI writes the plan, and the PDF follows', (tester) async {
+    final s = testServices();
+    final ai = s.ai as TestAi;
+    late Inspection done;
+    late Uint8List pdf;
+    await tester.runAsync(() async {
+      final p = InspectionPipeline(s);
+      final id = await p.beginAndUpload(requestId: 'plan', objectName: 'Column C2', location: 'Block A', photos: [_png1x1], currency: 'IDR');
+      await p.detect(id);
+      var i = await s.backend.watchInspection(id).first;
+      final review = Review(
+        items: [
+          ApprovedItem(
+            type: DamageType.spalling,
+            label: 'Honeycomb',
+            component: 'Column',
+            material: ObjectMaterial.concrete,
+            severity: Severity.severe,
+            photoIndex: 0,
+            quantity: 1.5,
+            unit: 'm2',
+            method: MeasureMethod.photo,
+            outline: const [Offset(.1, .1), Offset(.5, .1), Offset(.5, .5)],
+          ),
+          const ApprovedItem(
+            type: DamageType.crack,
+            label: 'Crack',
+            component: 'Beam',
+            material: ObjectMaterial.concrete,
+            severity: Severity.moderate,
+            photoIndex: 0,
+            quantity: 3,
+            unit: 'm',
+            method: MeasureMethod.field,
+            findingIndex: 0,
+          ),
+        ],
+      );
+      final estimate = await p.estimate(i, review);
+      expect(estimate.lines, hasLength(2));
+      i = await s.backend.watchInspection(id).first;
+      expect(i.status, InspectionStatus.reportPending);
+      final plan = await p.plan(i);
+      expect(plan.items, hasLength(2));
+      // References are cited by name, not by the prompt's ids.
+      expect(ai.lastPlanPrompt, contains('[S1] Test manual - Test passage'));
+      i = await s.backend.watchInspection(id).first;
+      expect(i.plan!.items.first.priority, RepairPriority.immediate);
+      pdf = await p.report(i, photos: [_png1x1]);
+      done = await s.backend.watchInspection(id).first;
+    });
+    expect(utf8.decode(pdf.sublist(0, 4)), '%PDF');
+    expect(done.status, InspectionStatus.reported);
+    expect(done.review!.items.map((it) => it.label), ['Honeycomb', 'Crack']);
+  });
+
+  testWidgets('inspector adds a missed damage and gives another its own name', (tester) async {
+    tester.view.physicalSize = const Size(900, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final s = testServices();
+    late Inspection detected;
+    await tester.runAsync(() async {
+      final p = InspectionPipeline(s);
+      final id = await p.beginAndUpload(requestId: 'add', objectName: 'Wall', location: '', photos: [_png1x1], currency: 'IDR');
+      await p.detect(id);
+      detected = await s.backend.watchInspection(id).first;
+    });
+    await tester.pumpWidget(
+      ServicesScope(
+        services: s,
+        child: MaterialApp(theme: DsTheme.light(), home: EditDamageScreen(inspection: detected, photos: [_png1x1])),
+      ),
+    );
+    await tester.pump();
+
+    // Rename the detected crack with an own name (saved to the catalog when one is connected).
+    await tester.tap(find.byTooltip('Change damage type'));
+    await tester.pumpAndSettle();
+    expect(find.text('What is this damage?'), findsOneWidget);
+    await tester.enterText(find.descendant(of: find.widgetWithText(DsTextField, 'Damage name'), matching: find.byType(TextField)), 'Hairline crack');
+    await tester.tap(find.text('Save & use'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hairline crack'), findsOneWidget);
+
+    // Add a spall the model missed, then draw it with three taps.
+    await tester.tap(find.text('Add damage'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Spalling / chipping'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('no area drawn'), findsOneWidget);
+    final photo = tester.getRect(find.byType(AspectRatio).first);
+    for (final at in [const Offset(.2, .2), const Offset(.6, .2), const Offset(.4, .6)]) {
+      await tester.tapAt(photo.topLeft + Offset(photo.width * at.dx, photo.height * at.dy));
+      await tester.pump();
+    }
+    expect(find.textContaining('3 points'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save changes'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    final saved = (await tester.runAsync(() => s.backend.watchInspection(detected.id).first))!.detection!.findings;
+    expect(saved, hasLength(2));
+    expect(saved.first.label, 'Hairline crack');
+    expect(saved.first.type, DamageType.other, reason: 'basic type picked for the own name');
+    expect(saved.last.type, DamageType.spalling);
+    expect(saved.last.outline, hasLength(3));
+    expect(saved.last.outlineSource, OutlineSource.edited);
+    expect(saved.last.description, 'Added by the inspector');
+  });
+
+  testWidgets('a custom rate set while approving is saved for reuse and priced', (tester) async {
+    tester.view.physicalSize = const Size(900, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final s = testServices();
+    late Inspection detected;
+    await tester.runAsync(() async {
+      final p = InspectionPipeline(s);
+      final id = await p.beginAndUpload(requestId: 'rate', objectName: 'Wall', location: '', photos: [_png1x1], currency: 'IDR');
+      await p.detect(id);
+      detected = await s.backend.watchInspection(id).first;
+    });
+    await tester.pumpWidget(
+      ServicesScope(
+        services: s,
+        child: MaterialApp(theme: DsTheme.light(), home: ApproveScreen(inspection: detected, photos: [_png1x1])),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Rate card: Seal'), findsOneWidget);
+    await tester.tap(find.text('Set custom rate'));
+    await tester.pumpAndSettle();
+    TextField field(String label) => tester.widget<TextField>(
+      find.descendant(of: find.widgetWithText(DsTextField, label), matching: find.byType(TextField)),
+    );
+    expect(field('Unit rate').controller!.text, '450,000');
+    await tester.enterText(find.descendant(of: find.widgetWithText(DsTextField, 'Unit rate'), matching: find.byType(TextField)), '300000');
+    await tester.enterText(find.descendant(of: find.widgetWithText(DsTextField, 'Price source'), matching: find.byType(TextField)), 'Quote from CV Maju');
+    await tester.tap(find.text('Save rate'));
+    await tester.pumpAndSettle();
+    expect(s.rateOverrides.single.unitRate, 300000);
+    expect(s.rateOverrides.single.element, 'Wall', reason: 'all cracks on this element by default');
+    expect(find.textContaining('Your rate'), findsOneWidget);
+    await tester.enterText(find.descendant(of: find.widgetWithText(DsTextField, 'Field measurement'), matching: find.byType(TextField)), '2');
+    await tester.pump();
+    // 2 m x 300,000 + 10% overhead + 11% VAT on top of mobilization 2,500,000.
+    expect(find.textContaining('Estimated total'), findsOneWidget);
   });
 }

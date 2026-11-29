@@ -24,6 +24,42 @@ service cloud.firestore {
         && request.resource.data.platform in ['web', 'android', 'iOS', 'macOS']
         && request.resource.data.updatedAt == request.time;
     }
+    // The inspector's own unit rates, reused across inspections; the
+    // prepareReport Function reads them when pricing approved damages.
+    match /users/{uid}/rateOverrides/{key} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['currency', 'category', 'element', 'name', 'unit', 'unitRate', 'label', 'source', 'updatedAt'])
+        && request.resource.data.currency.matches('[A-Z]{3}')
+        && request.resource.data.category in ['crack', 'spalling', 'exposed_rebar', 'corrosion', 'coating_failure', 'delamination', 'wear', 'moisture', 'decay', 'deformation', 'breakage', 'other']
+        && request.resource.data.element is string
+        && request.resource.data.element.size() > 0 && request.resource.data.element.size() <= 120
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.unit in ['m', 'm2', 'unit']
+        && request.resource.data.unitRate is number
+        && request.resource.data.unitRate >= 0 && request.resource.data.unitRate <= 1000000000000
+        && request.resource.data.label is string
+        && request.resource.data.label.size() > 0 && request.resource.data.label.size() <= 300
+        && request.resource.data.source is string
+        && request.resource.data.source.size() > 0 && request.resource.data.source.size() <= 500
+        && request.resource.data.updatedAt == request.time;
+    }
+    // Damage catalog: project defaults per element, and the inspector's own names.
+    match /damageCatalog/{entry} {
+      allow read: if request.auth != null;
+    }
+    match /users/{uid}/damageCatalog/{entry} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['element', 'name', 'category', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.element is string
+        && request.resource.data.element.size() > 0 && request.resource.data.element.size() <= 120
+        && request.resource.data.category in ['crack', 'spalling', 'exposed_rebar', 'corrosion', 'coating_failure', 'delamination', 'wear', 'moisture', 'decay', 'deformation', 'breakage', 'other']
+        && request.resource.data.createdAt == request.time;
+    }
     match /users/{uid}/repairGuidance/{passage} {
       allow read, create: if request.auth != null && request.auth.uid == uid;
     }

@@ -37,18 +37,18 @@ String reportContext(Inspection i) {
     }
   }
 
-  b.writeln('\n## Review');
+  b.writeln('\n## Approved damages');
   final r = i.review;
   if (r == null) {
-    b.writeln('Not reviewed yet.');
+    b.writeln('Not approved yet.');
   } else {
-    b
-      ..writeln('Element: ${r.component}; material: ${r.material.label}')
-      ..writeln('Damage: ${r.damageType.label}, ${r.severity.label.toLowerCase()} severity')
-      ..writeln(
-        'Quantity: ${Fmt.qty(r.measurement.quantity, r.measurement.unit)} '
-        '(${r.measurement.method == MeasureMethod.photo ? 'measured on photo ${r.measurement.photoIndex + 1}' : 'field measurement'})',
+    for (final (k, it) in r.items.indexed) {
+      b.writeln(
+        '${k + 1}. ${it.label} (${it.type.label}) on ${it.component}, ${it.material.label.toLowerCase()}, '
+        '${it.severity.label.toLowerCase()} severity: ${Fmt.qty(it.quantity, it.unit)} '
+        '(${it.method == MeasureMethod.photo ? 'measured on photo ${it.photoIndex + 1}' : 'field measurement'})',
       );
+    }
     if (r.notes.isNotEmpty) b.writeln('Notes: ${r.notes}');
   }
 
@@ -68,14 +68,20 @@ String reportContext(Inspection i) {
     b.writeln('Total: ${Fmt.money(e.total, e.currency)} (rate card ${e.rateVersion})');
   }
 
-  b.writeln('\n## Repair guidance');
-  final g = i.guidance;
-  if (g == null) {
-    b.writeln('No guidance yet.');
+  b.writeln('\n## Repair and prevention plan');
+  final plan = i.plan;
+  if (plan == null || r == null) {
+    b.writeln('No plan yet.');
   } else {
-    b
-      ..writeln(g.text)
-      ..writeln('Sources: ${g.sources.map((s) => '${s['source']} ${s['title']}').join('; ')}');
+    if (plan.summary.isNotEmpty) b.writeln(plan.summary);
+    for (final p in plan.items) {
+      if (p.item >= r.items.length) continue;
+      b
+        ..writeln('${p.item + 1}. ${r.items[p.item].label}: priority ${p.priority.label.toLowerCase()}')
+        ..writeln('Repair: ${p.repair.join(' ')}')
+        ..writeln('Prevention: ${p.prevention.join(' ')}');
+      if (p.sources.isNotEmpty) b.writeln('Sources: ${p.sources.join('; ')}');
+    }
   }
 
   b.writeln('\n## Report');

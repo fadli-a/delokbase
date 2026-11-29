@@ -1,0 +1,332 @@
+[
+  {
+    "element": "Wall",
+    "name": "Crack",
+    "category": "crack",
+    "order": 0
+  },
+  {
+    "element": "Wall",
+    "name": "Spalling",
+    "category": "spalling",
+    "order": 1
+  },
+  {
+    "element": "Wall",
+    "name": "Honeycombing",
+    "category": "spalling",
+    "order": 2
+  },
+  {
+    "element": "Wall",
+    "name": "Water seepage / damp patch",
+    "category": "moisture",
+    "order": 3
+  },
+  {
+    "element": "Wall",
+    "name": "Efflorescence",
+    "category": "moisture",
+    "order": 4
+  },
+  {
+    "element": "Wall",
+    "name": "Paint peeling",
+    "category": "coating_failure",
+    "order": 5
+  },
+  {
+    "element": "Wall",
+    "name": "Plaster delamination",
+    "category": "delamination",
+    "order": 6
+  },
+  {
+    "element": "Column",
+    "name": "Crack",
+    "category": "crack",
+    "order": 0
+  },
+  {
+    "element": "Column",
+    "name": "Concrete cover spalling",
+    "category": "spalling",
+    "order": 1
+  },
+  {
+    "element": "Column",
+    "name": "Honeycombing",
+    "category": "spalling",
+    "order": 2
+  },
+  {
+    "element": "Column",
+    "name": "Exposed reinforcement",
+    "category": "exposed_rebar",
+    "order": 3
+  },
+  {
+    "element": "Column",
+    "name": "Reinforcement corrosion",
+    "category": "corrosion",
+    "order": 4
+  },
+  {
+    "element": "Column",
+    "name": "Impact damage",
+    "category": "breakage",
+    "order": 5
+  },
+  {
+    "element": "Beam",
+    "name": "Flexural crack",
+    "category": "crack",
+    "order": 0
+  },
+  {
+    "element": "Beam",
+    "name": "Shear crack",
+    "category": "crack",
+    "order": 1
+  },
+  {
+    "element": "Beam",
+    "name": "Spalling",
+    "category": "spalling",
+    "order": 2
+  },
+  {
+    "element": "Beam",
+    "name": "Exposed reinforcement",
+    "category": "exposed_rebar",
+    "order": 3
+  },
+  {
+    "element": "Beam",
+    "name": "Corrosion stain",
+    "category": "corrosion",
+    "order": 4
+  },
+  {
+    "element": "Beam",
+    "name": "Deflection / sagging",
+    "category": "deformation",
+    "order": 5
+  },
+  {
+    "element": "Slab / floor",
+    "name": "Shrinkage crack",
+    "category": "crack",
+    "order": 0
+  },
+  {
+    "element": "Slab / floor",
+    "name": "Surface scaling",
+    "category": "spalling",
+    "order": 1
+  },
+  {
+    "element": "Slab / floor",
+    "name": "Surface wear",
+    "category": "wear",
+    "order": 2
+  },
+  {
+    "element": "Slab / floor",
+    "name": "Delamination",
+    "category": "delamination",
+    "order": 3
+  },
+  {
+    "element": "Slab / floor",
+    "name": "Water ponding stain",
+    "category": "moisture",
+    "order": 4
+  },
+  {
+    "element": "Roof",
+    "name": "Leak / damp patch",
+    "category": "moisture",
+    "order": 0
+  },
+  {
+    "element": "Roof",
+    "name": "Membrane blistering",
+    "category": "coating_failure",
+    "order": 1
+  },
+  {
+    "element": "Roof",
+    "name": "Corroded roof sheet",
+    "category": "corrosion",
+    "order": 2
+  },
+  {
+    "element": "Roof",
+    "name": "Broken tile or sheet",
+    "category": "breakage",
+    "order": 3
+  },
+  {
+    "element": "Roof",
+    "name": "Sagging",
+    "category": "deformation",
+    "order": 4
+  },
+  {
+    "element": "Foundation",
+    "name": "Settlement crack",
+    "category": "crack",
+    "order": 0
+  },
+  {
+    "element": "Foundation",
+    "name": "Water ingress",
+    "category": "moisture",
+    "order": 1
+  },
+  {
+    "element": "Foundation",
+    "name": "Exposed reinforcement",
+    "category": "exposed_rebar",
+    "order": 2
+  },
+  {
+    "element": "Foundation",
+    "name": "Erosion / scour",
+    "category": "wear",
+    "order": 3
+  },
+  {
+    "element": "Joint / connection",
+    "name": "Sealant failure",
+    "category": "coating_failure",
+    "order": 0
+  },
+  {
+    "element": "Joint / connection",
+    "name": "Joint crack",
+    "category": "crack",
+    "order": 1
+  },
+  {
+    "element": "Joint / connection",
+    "name": "Corroded bolt or plate",
+    "category": "corrosion",
+    "order": 2
+  },
+  {
+    "element": "Joint / connection",
+    "name": "Loose or missing fastener",
+    "category": "breakage",
+    "order": 3
+  },
+  {
+    "element": "Pipe / duct",
+    "name": "Corrosion",
+    "category": "corrosion",
+    "order": 0
+  },
+  {
+    "element": "Pipe / duct",
+    "name": "Leak",
+    "category": "moisture",
+    "order": 1
+  },
+  {
+    "element": "Pipe / duct",
+    "name": "Coating failure",
+    "category": "coating_failure",
+    "order": 2
+  },
+  {
+    "element": "Pipe / duct",
+    "name": "Dent / deformation",
+    "category": "deformation",
+    "order": 3
+  },
+  {
+    "element": "Pipe / duct",
+    "name": "Damaged insulation",
+    "category": "breakage",
+    "order": 4
+  },
+  {
+    "element": "Tank / vessel",
+    "name": "Shell corrosion",
+    "category": "corrosion",
+    "order": 0
+  },
+  {
+    "element": "Tank / vessel",
+    "name": "Coating failure",
+    "category": "coating_failure",
+    "order": 1
+  },
+  {
+    "element": "Tank / vessel",
+    "name": "Leak / weep",
+    "category": "moisture",
+    "order": 2
+  },
+  {
+    "element": "Tank / vessel",
+    "name": "Dent / bulge",
+    "category": "deformation",
+    "order": 3
+  },
+  {
+    "element": "Surface",
+    "name": "Crack",
+    "category": "crack",
+    "order": 0
+  },
+  {
+    "element": "Surface",
+    "name": "Paint peeling",
+    "category": "coating_failure",
+    "order": 1
+  },
+  {
+    "element": "Surface",
+    "name": "Stain",
+    "category": "moisture",
+    "order": 2
+  },
+  {
+    "element": "Surface",
+    "name": "Wear",
+    "category": "wear",
+    "order": 3
+  },
+  {
+    "element": "Surface",
+    "name": "Rot",
+    "category": "decay",
+    "order": 4
+  },
+  {
+    "element": "Other",
+    "name": "Crack",
+    "category": "crack",
+    "order": 0
+  },
+  {
+    "element": "Other",
+    "name": "Corrosion",
+    "category": "corrosion",
+    "order": 1
+  },
+  {
+    "element": "Other",
+    "name": "Breakage",
+    "category": "breakage",
+    "order": 2
+  },
+  {
+    "element": "Other",
+    "name": "Other damage",
+    "category": "other",
+    "order": 3
+  }
+]

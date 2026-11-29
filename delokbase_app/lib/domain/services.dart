@@ -73,6 +73,10 @@ abstract interface class InspectionBackend {
   /// 06 · Persists the guidance shown to the inspector.
   Future<void> saveGuidance(String inspectionId, RepairGuidance guidance);
 
+  /// 08b · The model's repair and prevention plan, after approval and
+  /// before the PDF (`report_pending`).
+  Future<void> savePlan(String inspectionId, RepairPlan plan);
+
   /// 08 · Server computes the cost from the rate card and freezes the
   /// approved snapshot → `report_pending`.
   Future<CostEstimate> prepareReport(String inspectionId, Review? review, String? rateVersion);
@@ -124,6 +128,11 @@ abstract interface class AiEngine {
   /// model that supports segmentation. Empty when it found none; throws
   /// [UnsupportedError] where segmentation is not available.
   Future<List<SegmentMask>> segmentDamage(Uint8List crop, {required DamageType type, String? component});
+
+  /// 08b · Repair and prevention advice for the [itemCount] approved
+  /// damages described in [prompt] (built by AiPrompts.planPrompt).
+  /// Throws FormatException when the reply is not a usable plan.
+  Future<RepairPlan> writePlan(String prompt, {required int itemCount});
 
   Future<String> writeGuidance({
     required DamageType type,

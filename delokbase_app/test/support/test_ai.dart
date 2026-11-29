@@ -43,6 +43,29 @@ class TestAi implements AiEngine {
   Future<List<SegmentMask>> segmentDamage(Uint8List crop, {required DamageType type, String? component}) async =>
       masks;
 
+  /// Prompt the last [writePlan] received, for assertions.
+  String? lastPlanPrompt;
+
+  @override
+  Future<RepairPlan> writePlan(String prompt, {required int itemCount}) async {
+    lastPlanPrompt = prompt;
+    return RepairPlan(
+      summary: 'Repair the spalled column first.',
+      items: [
+        for (var k = 0; k < itemCount; k++)
+          PlanItem(
+            item: k,
+            priority: k == 0 ? RepairPriority.immediate : RepairPriority.planned,
+            repair: ['Test repair step ${k + 1}'],
+            prevention: ['Test prevention ${k + 1}'],
+            sources: const ['Test source'],
+          ),
+      ],
+      engine: id,
+      at: DateTime.utc(2026, 11, 29),
+    );
+  }
+
   @override
   Future<String> writeGuidance({
     required DamageType type,

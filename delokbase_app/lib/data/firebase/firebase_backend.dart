@@ -154,6 +154,10 @@ class FirebaseBackend implements InspectionBackend {
       _call('saveGuidance', {'inspectionId': inspectionId, 'guidance': guidance.toMap()});
 
   @override
+  Future<void> savePlan(String inspectionId, RepairPlan plan) =>
+      _call('savePlan', {'inspectionId': inspectionId, 'plan': plan.toMap()});
+
+  @override
   Future<CostEstimate> prepareReport(String inspectionId, Review? review, String? rateVersion) async {
     final r = await _call('prepareReport', {
       'inspectionId': inspectionId,

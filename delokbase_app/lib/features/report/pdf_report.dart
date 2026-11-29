@@ -7,8 +7,9 @@ import 'package:printing/printing.dart';
 import '../../core/util/format.dart';
 import '../../domain/models.dart';
 
-/// Block 09: builds the report on the device from the approved snapshot
-/// (photo, findings, guidance, review and cost). Brandkit colors and Inter.
+/// Block 09: builds the report on the device from what the inspector
+/// approved: annotated photos, the approved damages with their quantities,
+/// the server's estimate, and the AI repair and prevention plan.
 Future<Uint8List> buildInspectionPdf(Inspection i, {List<Uint8List> photos = const []}) async {
   pw.ThemeData theme;
   try {
@@ -51,10 +52,8 @@ Future<Uint8List> buildInspectionPdf(Inspection i, {List<Uint8List> photos = con
     ),
   );
 
-  final measured = i.review?.measurement;
-  final lead = measured?.method == MeasureMethod.photo && measured!.photoIndex < photos.length
-      ? measured.photoIndex
-      : 0;
+  final firstPhoto = i.review?.items.firstOrNull?.photoIndex ?? 0;
+  final lead = firstPhoto < photos.length ? firstPhoto : 0;
 
   final doc = pw.Document(title: 'Inspection report ${i.objectName}', author: 'Delokbase', creator: 'Delokbase');
   final r = i.review;
@@ -178,18 +177,37 @@ Future<Uint8List> buildInspectionPdf(Inspection i, {List<Uint8List> photos = con
         if (r == null && e != null && e.lines.isEmpty && i.detection?.findings.isEmpty == true)
           pw.Text('Inspector confirmed no visible damage.', style: const pw.TextStyle(fontSize: 10)),
         if (r != null) ...[
-          tag('Inspector review'),
+          tag('Approved damages'),
           pw.SizedBox(height: 6),
-          kv('Element', r.component),
-          kv('Material', r.material.label),
-          kv('Damage type', r.damageType.label),
-          kv('Severity', r.severity.label),
-          kv(
-            'Quantity',
-            '${Fmt.qty(r.measurement.quantity, r.measurement.unit)} '
-                '(${r.measurement.method == MeasureMethod.photo ? 'measured on photo ${r.measurement.photoIndex + 1}, ${Fmt.num(r.measurement.referenceLengthM ?? 0)} m scale' : 'field measurement'})',
+          pw.TableHelper.fromTextArray(
+            headers: ['#', 'Damage', 'Element', 'Material', 'Severity', 'Quantity', 'Measured'],
+            data: [
+              for (final (k, it) in r.items.indexed)
+                [
+                  '${k + 1}',
+                  it.label == it.type.label ? it.label : '${it.label} (${it.type.label})',
+                  it.component,
+                  it.material.label,
+                  it.severity.label,
+                  Fmt.qty(it.quantity, it.unit),
+                  it.method == MeasureMethod.photo ? 'Photo ${it.photoIndex + 1}' : 'Field',
+                ],
+            ],
+            headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: ink),
+            cellStyle: const pw.TextStyle(fontSize: 8),
+            headerDecoration: const pw.BoxDecoration(color: surface),
+            border: const pw.TableBorder(horizontalInside: pw.BorderSide(color: line)),
+            columnWidths: {0: const pw.FixedColumnWidth(18), 1: const pw.FlexColumnWidth(2.4)},
           ),
-          if (r.notes.isNotEmpty) kv('Notes', r.notes),
+          if (r.scales.isNotEmpty)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 4),
+              child: pw.Text(
+                'Photo scales: ${r.scales.map((s) => 'photo ${s.photoIndex + 1}, ${Fmt.num(s.lengthM)} m reference').join('; ')}',
+                style: const pw.TextStyle(fontSize: 7, color: muted),
+              ),
+            ),
+          if (r.notes.isNotEmpty) ...[pw.SizedBox(height: 6), kv('Notes', r.notes)],
           pw.SizedBox(height: 18),
         ],
 
@@ -222,13 +240,55 @@ Future<Uint8List> buildInspectionPdf(Inspection i, {List<Uint8List> photos = con
           pw.SizedBox(height: 18),
         ],
 
-        if (i.guidance != null) ...[
-          tag('Repair guidance'),
+        if (r != null && i.plan != null) ...[
+          tag('Repair and prevention plan'),
           pw.SizedBox(height: 6),
-          pw.Text(i.guidance!.text, style: const pw.TextStyle(fontSize: 9, lineSpacing: 2)),
-          pw.SizedBox(height: 6),
+          if (i.plan!.summary.isNotEmpty) ...[
+            pw.Text(i.plan!.summary, style: const pw.TextStyle(fontSize: 9, lineSpacing: 2)),
+            pw.SizedBox(height: 8),
+          ],
+          for (final p in i.plan!.items)
+            if (p.item < r.items.length)
+              pw.Container(
+                margin: const pw.EdgeInsets.only(bottom: 8),
+                padding: const pw.EdgeInsets.all(10),
+                decoration: pw.BoxDecoration(color: surface, borderRadius: pw.BorderRadius.circular(8)),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Row(
+                      children: [
+                        pw.Expanded(
+                          child: pw.Text(
+                            '${p.item + 1}. ${r.items[p.item].label} | ${r.items[p.item].component}',
+                            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: ink),
+                          ),
+                        ),
+                        pw.Text('Priority: ${p.priority.label}', style: const pw.TextStyle(fontSize: 8, color: muted)),
+                      ],
+                    ),
+                    pw.SizedBox(height: 4),
+                    pw.Text('Repair', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: ink)),
+                    for (final (n, step) in p.repair.indexed)
+                      pw.Text('${n + 1}. $step', style: const pw.TextStyle(fontSize: 8, lineSpacing: 1.5)),
+                    if (p.prevention.isNotEmpty) ...[
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        'Prevention',
+                        style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: ink),
+                      ),
+                      for (final step in p.prevention)
+                        pw.Text('- $step', style: const pw.TextStyle(fontSize: 8, lineSpacing: 1.5)),
+                    ],
+                    if (p.sources.isNotEmpty) ...[
+                      pw.SizedBox(height: 4),
+                      pw.Text('Sources: ${p.sources.join('; ')}', style: const pw.TextStyle(fontSize: 7, color: muted)),
+                    ],
+                  ],
+                ),
+              ),
           pw.Text(
-            'Sources: ${i.guidance!.sources.map((s) => '${s['source']} ${s['title']}').join('; ')}',
+            'Plan written by ${i.plan!.engine}. AI-written advice; a qualified engineer must check it before work starts.',
             style: const pw.TextStyle(fontSize: 7, color: muted),
           ),
         ],

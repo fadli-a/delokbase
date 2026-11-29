@@ -7,6 +7,7 @@ import '../../core/design/design.dart';
 import '../../core/telemetry.dart';
 import '../../domain/models.dart';
 import 'damage_overlay.dart';
+import 'damage_picker.dart';
 import 'status_ui.dart';
 
 /// Matches the server's limit on points per outline.
@@ -205,6 +206,48 @@ class _EditDamageScreenState extends State<EditDamageScreen> {
     });
   }
 
+  /// Changes what the selected damage is (type, own name, element).
+  Future<void> _changeType() async {
+    final sel = _selected;
+    if (sel == null) return;
+    final f = _findings[sel];
+    final choice = await pickDamage(context, element: f.component ?? objectElements.last);
+    if (choice == null || !mounted) return;
+    setState(() {
+      _remember();
+      _findings[sel] = f.copyWith(
+        type: choice.type,
+        label: choice.label,
+        clearLabel: choice.label == null,
+        component: choice.element,
+      );
+    });
+  }
+
+  /// A damage the model missed: pick what it is, then draw it on the photo.
+  Future<void> _addDamage() async {
+    final onPhoto = _onPhoto;
+    final element = onPhoto.isEmpty ? objectElements.first : (_findings[onPhoto.first].component ?? objectElements.last);
+    final choice = await pickDamage(context, element: element);
+    if (choice == null || !mounted) return;
+    setState(() {
+      _remember();
+      _findings.add(
+        DamageFinding(
+          type: choice.type,
+          severity: Severity.moderate,
+          description: 'Added by the inspector',
+          confidence: 1,
+          component: choice.element,
+          label: choice.label,
+          photoIndex: _photo,
+          outlineSource: OutlineSource.edited,
+        ),
+      );
+      _selected = _findings.length - 1;
+    });
+  }
+
   Future<void> _delete() async {
     final sel = _selected;
     if (sel == null) return;
@@ -368,9 +411,22 @@ class _EditDamageScreenState extends State<EditDamageScreen> {
                     ],
                   ),
                   const SizedBox(height: DsSpace.s5),
-                  Text(
-                    'Findings on photo ${_photo + 1}',
-                    style: DsText.small.copyWith(fontWeight: FontWeight.w600, color: c.textStrong),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Findings on photo ${_photo + 1}',
+                          style: DsText.small.copyWith(fontWeight: FontWeight.w600, color: c.textStrong),
+                        ),
+                      ),
+                      DsButton(
+                        label: 'Add damage',
+                        icon: DsIcons.addArea,
+                        size: DsButtonSize.sm,
+                        variant: DsButtonVariant.secondary,
+                        onPressed: _addDamage,
+                      ),
+                    ],
                   ),
                   const SizedBox(height: DsSpace.s2),
                   if (onPhoto.isEmpty)
@@ -382,6 +438,7 @@ class _EditDamageScreenState extends State<EditDamageScreen> {
                         selected: n == sel,
                         onTap: () => setState(() => _selected = n),
                         onDelete: n == sel ? _delete : null,
+                        onChangeType: n == sel ? _changeType : null,
                       ),
                   const SizedBox(height: DsSpace.s6),
                   DsButton(
@@ -424,11 +481,18 @@ class _Handles extends CustomPainter {
 }
 
 class _FindingTile extends StatelessWidget {
-  const _FindingTile({required this.finding, required this.selected, required this.onTap, this.onDelete});
+  const _FindingTile({
+    required this.finding,
+    required this.selected,
+    required this.onTap,
+    this.onDelete,
+    this.onChangeType,
+  });
   final DamageFinding finding;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback? onDelete;
+  final VoidCallback? onChangeType;
 
   @override
   Widget build(BuildContext context) {
@@ -460,20 +524,29 @@ class _FindingTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(f.type.label, style: DsText.bodyStrong.copyWith(color: c.textStrong)),
+                      Text(f.name, style: DsText.bodyStrong.copyWith(color: c.textStrong)),
                       Text(
-                        f.outline.isEmpty
-                            ? 'No area drawn'
-                            : [
-                                '${f.outline.length} points',
-                                if (f.outlineSource case final s?) s.label.toLowerCase(),
-                              ].join(' · '),
+                        [
+                          if (f.name != f.type.label) f.type.label,
+                          ?f.component,
+                          if (f.outline.isEmpty) 'no area drawn' else '${f.outline.length} points',
+                          if (f.outline.isNotEmpty) ?f.outlineSource?.label.toLowerCase(),
+                        ].join(' · '),
                         style: DsText.small.copyWith(color: c.textSubtle, fontWeight: FontWeight.w400),
                       ),
                     ],
                   ),
                 ),
                 f.severity.badge(),
+                if (onChangeType != null) ...[
+                  const SizedBox(width: DsSpace.s2),
+                  DsIconButton(
+                    icon: DsIcons.edit,
+                    tooltip: 'Change damage type',
+                    size: DsButtonSize.sm,
+                    onPressed: onChangeType,
+                  ),
+                ],
                 if (onDelete != null) ...[
                   const SizedBox(width: DsSpace.s2),
                   DsIconButton(

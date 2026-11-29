@@ -17,13 +17,27 @@ import 'package:flutter_test/flutter_test.dart';
 
 RateCard loadCard([String currency = 'IDR']) => testCards().singleWhere((c) => c.currency == currency);
 
-Review review({double qty = 2, Severity sev = Severity.moderate, DamageType type = DamageType.spalling}) => Review(
-  component: 'Beam',
+ApprovedItem item({
+  double qty = 2,
+  Severity sev = Severity.moderate,
+  DamageType type = DamageType.spalling,
+  String unit = 'm2',
+  String? label,
+  String component = 'Beam',
+}) => ApprovedItem(
+  type: type,
+  label: label ?? type.label,
+  component: component,
   material: ObjectMaterial.concrete,
-  damageType: type,
   severity: sev,
-  measurement: Measurement(method: MeasureMethod.field, quantity: qty, unit: 'm2'),
+  photoIndex: 0,
+  quantity: qty,
+  unit: unit,
+  method: MeasureMethod.field,
 );
+
+Review review({double qty = 2, Severity sev = Severity.moderate, DamageType type = DamageType.spalling}) =>
+    Review(items: [item(qty: qty, sev: sev, type: type)]);
 
 final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0, 0]);
 final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
@@ -89,13 +103,7 @@ void main() {
 
     test('SGD: GST label (mirrors costing.test.ts)', () {
       final e = loadCard('SGD').estimate(
-        Review(
-          component: 'Wall',
-          material: ObjectMaterial.concrete,
-          damageType: DamageType.crack,
-          severity: Severity.moderate,
-          measurement: const Measurement(method: MeasureMethod.field, quantity: 2, unit: 'm'),
-        ),
+        Review(items: [item(type: DamageType.crack, unit: 'm', component: 'Wall')]),
       );
       expect(e.fees['GST 9%'], 29.7);
     });
@@ -144,6 +152,131 @@ void main() {
       for (final raw in ['model refusal', '{}', '{"findings":[{}]}']) {
         expect(() => AiPrompts.parseFindings(raw), throwsFormatException);
       }
+    });
+  });
+
+  group('Approved damages', () {
+    test('every approved damage is its own priced line; fees apply once', () {
+      final e = loadCard().estimate(
+        Review(
+          items: [
+            item(qty: 2, label: 'Honeycomb', component: 'Column', sev: Severity.severe),
+            item(qty: 3, type: DamageType.crack, unit: 'm', component: 'Beam'),
+          ],
+        ),
+      );
+      expect(e.lines, hasLength(2));
+      expect(e.lines[0].label, 'Honeycomb · Patch · Column (Severe)');
+      expect(e.lines[0].amount, 2 * 1850000 * 1.35);
+      // Same rule as the server: damage name · work item, unless they are equal.
+      expect(e.lines[1].label, 'Crack · Seal · Beam (Moderate)');
+      expect(e.subtotal, 2 * 1850000 * 1.35 + 3 * 450000);
+      expect(e.fees['Mobilization'], 2500000);
+    });
+
+    test('a review saved before multi-damage approval still reads', () {
+      final r = Review.fromMap({
+        'component': 'Wall',
+        'material': 'masonry',
+        'damageType': 'crack',
+        'severity': 'severe',
+        'notes': 'old',
+        'measurement': {
+          'method': 'photo',
+          'photoIndex': 1,
+          'quantity': 2.5,
+          'unit': 'm',
+          'outline': [
+            {'x': .1, 'y': .2},
+            {'x': .3, 'y': .4},
+          ],
+          'reference': [
+            {'x': 0, 'y': 0},
+            {'x': .5, 'y': 0},
+          ],
+          'referenceLengthM': 1,
+        },
+      });
+      expect(r.items.single.type, DamageType.crack);
+      expect(r.items.single.quantity, 2.5);
+      expect(r.items.single.method, MeasureMethod.photo);
+      expect(r.scales.single.photoIndex, 1);
+      expect(r.notes, 'old');
+      final again = Review.fromMap(jsonDecode(jsonEncode(r.toMap())) as Map<String, Object?>);
+      expect(again.items.single.label, 'Crack');
+      expect(again.scales.single.lengthM, 1);
+    });
+  });
+
+  group('Custom rates', () {
+    RateOverride rate(double unitRate, {String element = RateOverride.any, String name = RateOverride.any, DamageType type = DamageType.spalling, String currency = 'IDR', String unit = 'm2'}) =>
+        RateOverride(id: '', currency: currency, category: type, element: element, name: name, unit: unit, unitRate: unitRate, label: 'Rate $unitRate', source: 'Quote');
+
+    final overrides = [
+      rate(500000),
+      rate(600000, element: 'Column'),
+      rate(700000, element: 'Column', name: 'Honeycombing'),
+      rate(1, currency: 'USD'),
+      rate(150000, type: DamageType.corrosion, unit: 'm2'),
+    ];
+
+    test('the most specific custom rate wins over the rate card', () {
+      final card = loadCard();
+      expect(card.rateFor(DamageType.spalling, element: 'Column', name: 'Honeycombing', overrides: overrides)!.unitRate, 700000);
+      expect(card.rateFor(DamageType.spalling, element: 'Column', name: 'Spalling', overrides: overrides)!.unitRate, 600000);
+      expect(card.rateFor(DamageType.spalling, element: 'Beam', name: 'Spalling', overrides: overrides)!.unitRate, 500000);
+      expect(card.rateFor(DamageType.spalling, element: 'Beam', name: 'Spalling')!.unitRate, 1850000, reason: 'rate card');
+      expect(card.rateFor(DamageType.spalling, element: 'Beam', name: 'Spalling')!.custom, isFalse);
+    });
+
+    test('a custom rate prices a damage the rate card has no rate for', () {
+      final card = loadCard();
+      expect(card.rateFor(DamageType.corrosion, element: 'Beam', name: 'Rust'), isNull);
+      final e = card.estimate(Review(items: [item(type: DamageType.corrosion, qty: 2)]), overrides: overrides);
+      expect(e.lines.single.unitRate, 150000);
+      expect(e.lines.single.label, 'Corrosion / rust · Rate 150000.0 · Beam (Moderate)');
+    });
+  });
+
+  group('Repair plan', () {
+    test('the prompt carries the approved numbers and forbids inventing new ones', () {
+      final i = Inspection(id: 'x', objectName: 'Tank T-01', location: 'Site A', status: InspectionStatus.reportPending, createdAt: DateTime(2026));
+      final r = Review(items: [item(qty: 2.5, label: 'Honeycomb')]);
+      final prompt = AiPrompts.planPrompt(
+        i,
+        r,
+        loadCard().estimate(r),
+        references: [
+          const GuidanceExcerpt(id: 'g1', source: 'Manual', title: 'Patching', text: 'Cut back to sound concrete.', damageTypes: [DamageType.spalling], keywords: []),
+        ],
+        referencesByItem: const {0: ['S1']},
+      );
+      expect(prompt, contains('[0] Honeycomb (Spalling / chipping) on Beam'));
+      expect(prompt, contains('quantity 2.50 m2'));
+      expect(prompt, contains('never change or invent numbers'));
+      expect(prompt, contains('[S1] Manual - Patching: Cut back to sound concrete.'));
+    });
+
+    test('a reply becomes one entry per damage, trimmed to what the server accepts', () {
+      final plan = AiPrompts.parsePlan(
+        '```json\n{"summary":"Fix the column first.","items":['
+        '{"item":0,"priority":"immediate","repair":["Cut back","Patch"],"prevention":["Seal"],"sources":["S1"]},'
+        '{"item":7,"priority":"soon","repair":["Out of range"],"prevention":[]},'
+        '{"item":1,"priority":"weird","repair":[],"prevention":[]}]}\n```',
+        itemCount: 2,
+        engine: 'gemini-cloud',
+      );
+      expect(plan.summary, 'Fix the column first.');
+      expect(plan.items, hasLength(2));
+      expect(plan.items[0].priority, RepairPriority.immediate);
+      expect(plan.items[0].repair, ['Cut back', 'Patch']);
+      expect(plan.items[1].repair.single, contains('Assess it on site'), reason: 'no usable advice for item 1');
+      expect(plan.engine, 'gemini-cloud');
+    });
+
+    test('a reply without any usable advice is rejected (the hybrid engine then asks the cloud)', () {
+      expect(() => AiPrompts.parsePlan('{"summary":"x","items":[]}', itemCount: 1, engine: 'nano'), throwsFormatException);
+      expect(() => AiPrompts.parsePlan('no json', itemCount: 1, engine: 'nano'), throwsFormatException);
     });
   });
 

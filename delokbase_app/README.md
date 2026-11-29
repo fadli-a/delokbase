@@ -94,6 +94,12 @@ The live web app is at https://delokbase.web.app.
    Install the Functions dependencies, then validate the files with
    `node seed/seed_rate_cards.js /path/to/quotes --dry-run`. To publish, set `GCLOUD_PROJECT` and Google Application
    Default Credentials, then run the same command without `--dry-run`. A new price schedule needs a new version.
+   Inspectors can also set their own unit rate while approving damages: for one damage name on one element, for a
+   damage type on an element, or for the type everywhere. It is saved in `users/{uid}/rateOverrides`, reused, and
+   the most specific one wins over the rate card (in the app and in `prepareReport`).
+6. **Damage catalog:** publish the common damage per element (`seed/damage_catalog.json`) with
+   `node seed/seed_damage_catalog.js` (same credentials; `--dry-run` validates). Inspectors add their own damage
+   names from the area editor; they are saved in `users/{uid}/damageCatalog` and offered again.
 
 ## Structure
 
@@ -116,9 +122,10 @@ The live web app is at https://delokbase.web.app.
 | 02 | Rate limit | `beginInspection` (functions) |
 | 03 | Upload photos | `uploadPhoto` + `storage.rules` |
 | 04 | Queue detection | `inspectionFileFinalized` (functions) |
-| 05 | Detect damage | `InspectionPipeline.detect`: `claimDetection` → model → `completeDetection` |
-| 06 | Repair guidance | `LocalGuidanceRetriever` → text model → `saveGuidance` |
-| 07 | Review and measure | `features/review/` |
-| 08 | Cost estimate | `prepareReport` + rate card (`functions/costing.js`) |
+| 05 | Detect damage | `InspectionPipeline.detect`: `claimDetection` → model → pixel refinement → `completeDetection` |
+| 06 | Correct damage areas | `features/inspection/edit_damage_screen.dart` (add, redraw, rename from the damage catalog) → `reviseFindings` |
+| 07 | Approve and measure | `features/review/approve_screen.dart`: photo scale → area or length per polygon, or field measurement |
+| 08 | Cost estimate | `prepareReport`: one line per approved damage, rate card or the inspector's own rates (`functions/costing.js`) |
+| 08b | Repair and prevention plan | `InspectionPipeline.plan`: catalog references → hybrid AI (`writePlan`) → `savePlan` |
 | 09 | Build PDF | `features/report/pdf_report.dart` |
 | 10 | Save and share | `report.pdf` → `inspectionFileFinalized` → `reported` → push via `notifyInspectionStatus` |

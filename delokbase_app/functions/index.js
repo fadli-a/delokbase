@@ -161,22 +161,37 @@ exports.prepareReport = owned(schema.prepare, async (tx, ref, i, {review, rateVe
   if (!review && !rateVersion && i.detection.findings.length === 0) {
     estimate = {rateVersion: 'not-applicable', currency: i.currency, lines: [], fees: {}, subtotal: 0, total: 0};
   } else {
-    if (!review || !rateVersion || review.measurement.photoIndex >= i.photoCount) {
-      throw new HttpsError('invalid-argument', 'A measured review and a matching rate card are required.');
+    if (!review || !rateVersion || review.items.some(it => it.photoIndex >= i.photoCount)) {
+      throw new HttpsError('invalid-argument', 'Approved damages with quantities and a matching rate card are required.');
     }
     const collection = rateVersion.startsWith('personal-')
       ? db.collection('users').doc(i.ownerUid).collection('rateCards')
       : db.collection('rateCards');
     const card = await tx.get(collection.doc(`${rateVersion}:${i.currency}`));
     if (!card.exists) throw new HttpsError('not-found', 'Rate card not found.');
+    // The inspector's own unit rates in this currency override the card's.
+    const overrides = (await tx.get(
+      db.collection('users').doc(i.ownerUid).collection('rateOverrides').where('currency', '==', i.currency),
+    )).docs.map(d => d.data());
     const publishedRate = card.data();
     if (publishedRate.active !== true || typeof publishedRate.source !== 'string' || !publishedRate.source.trim()) {
       throw new HttpsError('failed-precondition', 'Select a published quote with a source.');
     }
-    estimate = estimateCost(publishedRate, rateVersion, i.currency, review, i.additionalCosts);
+    estimate = estimateCost(publishedRate, rateVersion, i.currency, review, i.additionalCosts, overrides);
   }
   tx.update(ref, {review, estimate, status: 'report_pending'});
   return {estimate};
+});
+
+// After approval and before the PDF: the model's repair and prevention plan
+// for the approved damages. It may be rewritten until the report is saved.
+exports.savePlan = owned(schema.plan, async (tx, ref, i, {plan}) => {
+  if (isDeepStrictEqual(i.plan, plan)) return {};
+  if (i.status !== 'report_pending') throw new HttpsError('failed-precondition', 'Approve the damages before writing the plan.');
+  const count = i.review?.items?.length ?? 0;
+  if (plan.items.some(p => p.item >= count)) throw new HttpsError('invalid-argument', 'The plan refers to a damage that was not approved.');
+  tx.update(ref, {plan});
+  return {};
 });
 
 // Push to the owner's devices when an inspection reaches a state that needs

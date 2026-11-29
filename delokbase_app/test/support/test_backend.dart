@@ -17,7 +17,11 @@ class TestBackend implements InspectionBackend {
     this.window = const Duration(minutes: 10),
     this.leaseDuration = const Duration(minutes: 2),
     this.latency = const Duration(milliseconds: 450),
+    this.rateOverrides = const [],
   });
+
+  /// The inspector's own unit rates, applied like the server does.
+  List<RateOverride> rateOverrides;
 
   /// Every rate card, any version and currency.
   final List<RateCard> rateCards;
@@ -192,6 +196,17 @@ class TestBackend implements InspectionBackend {
   }
 
   @override
+  Future<void> savePlan(String inspectionId, RepairPlan plan) async {
+    await _wait();
+    final i = _get(inspectionId);
+    if (i.status != InspectionStatus.reportPending) throw StateError('Approve the damages before writing the plan.');
+    if (plan.items.any((p) => p.item >= (i.review?.items.length ?? 0))) {
+      throw ArgumentError('The plan refers to a damage that was not approved.');
+    }
+    _put(i.copyWith(plan: plan));
+  }
+
+  @override
   Future<CostEstimate> prepareReport(String inspectionId, Review? review, String? rateVersion) async {
     await _wait();
     final i = _get(inspectionId);
@@ -214,7 +229,7 @@ class TestBackend implements InspectionBackend {
     final card =
         rateCards.where((c) => c.key == RateCard.keyOf(rateVersion, i.currency)).firstOrNull ??
         (throw ArgumentError('Unknown rate card $rateVersion for ${i.currency}'));
-    final estimate = card.estimate(review, additional: i.additionalCosts);
+    final estimate = card.estimate(review, additional: i.additionalCosts, overrides: rateOverrides);
     _put(i.copyWith(status: InspectionStatus.reportPending, review: review, estimate: estimate));
     return estimate;
   }

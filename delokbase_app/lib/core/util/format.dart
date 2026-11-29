@@ -9,6 +9,9 @@ abstract final class Fmt {
     return b.toString();
   }
 
+  /// Puts thousands separators in a run of digits: "1250500" → "1,250,500".
+  static String groupThousands(String digits) => _group(digits);
+
   /// Currencies the app can price in: code → (symbol, decimal places, name).
   /// A currency only appears in the picker when a rate card exists for it.
   /// Map order is the order shown in the currency picker.
@@ -73,6 +76,38 @@ abstract final class Fmt {
     final sign = v < 0 ? '−' : '';
     if (parts.length == 1 || RegExp(r'^0+$').hasMatch(parts[1])) return '$sign$whole';
     return '$sign$whole.${parts[1].replaceFirst(RegExp(r'0+$'), '')}';
+  }
+
+  /// Reads an amount typed in either separator style: "1.250.000",
+  /// "1,250,000", "1.250,50", "1,250.50", "12,5".
+  ///
+  /// With [decimals] 0 (rupiah, yen, won) every dot and comma groups
+  /// thousands. Otherwise, when both kinds appear the last one is the
+  /// decimal point; a separator that appears once is the decimal point
+  /// when at most [decimals] digits follow it, and groups thousands when
+  /// more do; one that appears more than once groups thousands.
+  /// Null when it is not a number.
+  static double? parseAmount(String input, {int decimals = 2}) {
+    final s = input.trim().replaceAll(RegExp(r'[\s\u00A0_]'), '');
+    if (s.isEmpty || !RegExp(r'^[0-9.,]+$').hasMatch(s) || !RegExp(r'[0-9]').hasMatch(s)) return null;
+    if (decimals == 0) return double.tryParse(s.replaceAll(RegExp('[.,]'), ''));
+    final last = s.lastIndexOf('.') > s.lastIndexOf(',') ? s.lastIndexOf('.') : s.lastIndexOf(',');
+    if (last < 0) return double.tryParse(s);
+    final mark = s[last];
+    final both = s.contains(mark == '.' ? ',' : '.');
+    final once = mark.allMatches(s).length == 1;
+    final tail = s.length - last - 1;
+    final decimalAt = both || (once && tail <= decimals) ? last : -1;
+    final b = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      final ch = s[i];
+      if (ch == '.' || ch == ',') {
+        if (i == decimalAt) b.write('.');
+      } else {
+        b.write(ch);
+      }
+    }
+    return double.tryParse(b.toString());
   }
 
   static String unit(String u) => switch (u) {

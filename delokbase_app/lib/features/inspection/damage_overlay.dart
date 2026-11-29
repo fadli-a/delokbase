@@ -133,9 +133,12 @@ class _DamagePhotoState extends State<DamagePhoto> {
 /// Draws findings in normalized coordinates over a canvas of any size.
 /// [screenScale] converts on-screen sizes (stroke, label) to canvas units.
 class DamagePainter extends CustomPainter {
-  DamagePainter({required this.findings, this.screenScale = 1});
+  DamagePainter({required this.findings, this.screenScale = 1, this.captions});
 
   final List<DamageFinding> findings;
+
+  /// Label per finding instead of "type confidence%", e.g. "1. Honeycomb".
+  final List<String>? captions;
 
   /// Multiply screen sizes (px) by this to get photo-space sizes.
   final double screenScale;
@@ -145,7 +148,9 @@ class DamagePainter extends CustomPainter {
     Offset at(Offset p) => Offset(p.dx * size.width, p.dy * size.height);
     final px = screenScale;
 
-    for (final f in findings) {
+    for (final (index, f) in findings.indexed) {
+      // Nothing to draw yet (a damage just added, before its area is drawn).
+      if (f.box == null && f.outline.isEmpty) continue;
       final color = f.type.color;
       final line = f.type == DamageType.crack;
 
@@ -193,7 +198,9 @@ class DamagePainter extends CustomPainter {
       final anchor = rect?.topLeft ?? _bounds(f.outline.map(at)).topLeft;
       final text = TextPainter(
         text: TextSpan(
-          text: '${f.type.label.split(' / ').first} ${(f.confidence * 100).round()}%',
+          text: captions != null && index < captions!.length
+              ? captions![index]
+              : '${f.name.split(' / ').first} ${(f.confidence * 100).round()}%',
           style: TextStyle(
             color: Colors.white,
             fontSize: 12 * px,
@@ -229,7 +236,8 @@ class DamagePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(DamagePainter old) => old.findings != findings || old.screenScale != screenScale;
+  bool shouldRepaint(DamagePainter old) =>
+      old.findings != findings || old.screenScale != screenScale || old.captions != captions;
 }
 
 /// Small pill on the photo that toggles the overlay.
@@ -276,7 +284,12 @@ class OverlayToggle extends StatelessWidget {
 /// The photo with its findings burned in, as PNG: for the PDF report and for
 /// downloading. Large photos are scaled down to [maxSide] pixels, and the
 /// overlay is drawn as it would look on an 800-pixel-wide screen image.
-Future<Uint8List> annotatePhoto(Uint8List bytes, List<DamageFinding> findings, {int maxSide = 1600}) async {
+Future<Uint8List> annotatePhoto(
+  Uint8List bytes,
+  List<DamageFinding> findings, {
+  int maxSide = 1600,
+  List<String>? captions,
+}) async {
   final codec = await ui.instantiateImageCodec(bytes);
   final ui.Image photo;
   try {
@@ -295,8 +308,15 @@ Future<Uint8List> annotatePhoto(Uint8List bytes, List<DamageFinding> findings, {
       Offset.zero & size,
       Paint()..filterQuality = FilterQuality.medium,
     );
-    final located = findings.where((f) => f.box != null || f.outline.isNotEmpty).toList();
-    DamagePainter(findings: located, screenScale: size.width / 800).paint(canvas, size);
+    final keep = [
+      for (var n = 0; n < findings.length; n++)
+        if (findings[n].box != null || findings[n].outline.isNotEmpty) n,
+    ];
+    DamagePainter(
+      findings: [for (final n in keep) findings[n]],
+      captions: captions == null ? null : [for (final n in keep) if (n < captions.length) captions[n]],
+      screenScale: size.width / 800,
+    ).paint(canvas, size);
     final out = await recorder.endRecording().toImage(size.width.toInt(), size.height.toInt());
     try {
       final png = await out.toByteData(format: ui.ImageByteFormat.png);

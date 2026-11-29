@@ -64,6 +64,16 @@ class GeminiCloudEngine implements AiEngine {
   );
   bool _segmentationOff = segmentModelName.isEmpty;
 
+  late final _planner = _ai.generativeModel(
+    model: _modelName,
+    generationConfig: GenerationConfig(
+      temperature: 0.3,
+      maxOutputTokens: 4096,
+      responseMimeType: 'application/json',
+      responseJsonSchema: AiPrompts.planSchema,
+    ),
+  );
+
   late final _text = _ai.generativeModel(
     model: _modelName,
     generationConfig: GenerationConfig(temperature: 0.2, maxOutputTokens: 1024),
@@ -128,6 +138,12 @@ class GeminiCloudEngine implements AiEngine {
       }
       rethrow;
     }
+  }
+
+  @override
+  Future<RepairPlan> writePlan(String prompt, {required int itemCount}) async {
+    final res = await _planner.generateContent([Content.text(prompt)]);
+    return AiPrompts.parsePlan(res.text ?? '', itemCount: itemCount, engine: id);
   }
 
   @override

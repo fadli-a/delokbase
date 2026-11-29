@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show compute;
 import '../../app/services.dart';
 import '../../core/telemetry.dart';
 import '../../domain/models.dart';
+import '../../data/ai/prompts.dart';
 import '../report/pdf_report.dart';
 import 'damage_overlay.dart';
 import 'photo_crop.dart';
@@ -219,47 +220,67 @@ class InspectionPipeline {
     return traced == null ? null : withOutline(traced, OutlineSource.traced);
   }
 
-  /// 06. Retrieve excerpts locally, send them to the text model, keep sources.
-  Future<(RepairGuidance, List<GuidanceExcerpt>)> guidance(
-    String id, {
-    required DamageType type,
-    required String component,
-    required ObjectMaterial material,
-    required Severity severity,
-    String? description,
-  }) async {
-    final excerpts = await s.guidance.retrieve(
-      type,
-      component: component,
-      query: '${material.label} ${description ?? ''}',
-    );
-    if (excerpts.isEmpty) {
-      final guidance = RepairGuidance(
-        text: 'No matching source was found in the inspection catalog.',
-        sources: const [],
-        engine: 'catalog',
-      );
-      await s.backend.saveGuidance(id, guidance);
-      return (guidance, excerpts);
-    }
-    final text = await s.ai.writeGuidance(
-      type: type,
-      component: component,
-      material: material,
-      severity: severity,
-      excerpts: excerpts,
-    );
-    final g = RepairGuidance(text: text, sources: [for (final e in excerpts) e.toCitation()], engine: s.ai.id);
-    Telemetry.event('guidance_written', {'runtime': g.engine, 'sources': excerpts.length});
-    await s.backend.saveGuidance(id, g);
-    return (g, excerpts);
-  }
-
   /// 08. Server prices the approved snapshot with the named rate version.
   Future<CostEstimate> estimate(Inspection i, Review review) async {
     final estimate = await s.backend.prepareReport(i.id, review, s.rateCardFor(i.currency).version);
     Telemetry.event('estimate_prepared', {'currency': estimate.currency, 'lines': estimate.lines.length});
     return estimate;
+  }
+
+  /// 08b · After approval, before the PDF: the model writes how to repair
+  /// each approved damage and how to keep it from coming back, grounded in
+  /// catalog references (retrieved per damage, cited by name). Quantities
+  /// and costs stay the server's. Saved with the inspection.
+  Future<RepairPlan> plan(Inspection i) async {
+    final review = i.review;
+    if (review == null || i.status != InspectionStatus.reportPending) {
+      throw StateError('Approve the damages before writing the repair plan.');
+    }
+    final references = <GuidanceExcerpt>[];
+    final byItem = <int, List<String>>{};
+    for (var k = 0; k < review.items.length; k++) {
+      final it = review.items[k];
+      List<GuidanceExcerpt> found;
+      try {
+        found = await s.guidance.retrieve(it.type, component: it.component, query: '${it.label} ${it.material.label}', k: 2);
+      } catch (_) {
+        found = const []; // The plan falls back to general practice.
+      }
+      for (final e in found) {
+        var n = references.indexWhere((r) => r.id == e.id);
+        if (n < 0) {
+          references.add(e);
+          n = references.length - 1;
+        }
+        (byItem[k] ??= []).add('S${n + 1}');
+      }
+    }
+    final prompt = AiPrompts.planPrompt(i, review, i.estimate, references: references, referencesByItem: byItem);
+    final draft = await s.ai.writePlan(prompt, itemCount: review.items.length);
+    String? cite(String id) {
+      final m = RegExp(r'^\[?S(\d+)\]?$').firstMatch(id.trim());
+      final n = m == null ? -1 : int.parse(m.group(1)!) - 1;
+      return n >= 0 && n < references.length ? '${references[n].source}: ${references[n].title}' : null;
+    }
+
+    final plan = RepairPlan(
+      summary: draft.summary,
+      engine: draft.engine,
+      at: draft.at,
+      items: [
+        for (final p in draft.items)
+          PlanItem(
+            item: p.item,
+            priority: p.priority,
+            repair: p.repair,
+            prevention: p.prevention,
+            sources: {for (final id in p.sources) ?cite(id)}.toList(),
+          ),
+      ],
+    );
+    await s.backend.savePlan(i.id, plan);
+    Telemetry.event('repair_plan_written', {'runtime': plan.engine, 'items': plan.items.length});
+    return plan;
   }
 
   /// 09 → 10. Build the PDF on the device, then store it privately.
@@ -274,22 +295,58 @@ class InspectionPipeline {
   }
 }
 
-/// Photos with their detected (or edited) damage areas burned in, for the
-/// PDF and for downloads. Photos without located findings stay as they are.
+/// Photos with their damage areas burned in, for the PDF and downloads:
+/// once approved, the approved polygons numbered as in the report;
+/// before that, the detected (or edited) ones. Photos without located
+/// damage stay as they are.
 Future<List<Uint8List>> annotatedPhotos(Inspection i, List<Uint8List> photos) async {
-  final findings = i.detection?.findings ?? const <DamageFinding>[];
+  final review = i.review;
+  final (List<DamageFinding> findings, List<String>? captions) = review == null
+      ? (i.detection?.findings ?? const <DamageFinding>[], null)
+      : (
+          [
+            for (final it in review.items)
+              DamageFinding(
+                type: it.type,
+                severity: it.severity,
+                description: '',
+                confidence: 1,
+                photoIndex: it.photoIndex,
+                outline: it.outline,
+                box: _bounds(it.outline),
+                label: it.label,
+              ),
+          ],
+          [for (final (k, it) in review.items.indexed) '${k + 1}. ${it.label}'],
+        );
   return Future.wait([
     for (var n = 0; n < photos.length; n++)
       () async {
-        final here = [for (final f in findings) if (f.photoIndex == n && (f.box != null || f.outline.isNotEmpty)) f];
+        final here = [
+          for (var k = 0; k < findings.length; k++)
+            if (findings[k].photoIndex == n && (findings[k].box != null || findings[k].outline.isNotEmpty)) k,
+        ];
         if (here.isEmpty) return photos[n];
         try {
-          return await annotatePhoto(photos[n], here);
+          return await annotatePhoto(
+            photos[n],
+            [for (final k in here) findings[k]],
+            captions: captions == null ? null : [for (final k in here) captions[k]],
+          );
         } catch (_) {
           return photos[n]; // An undecodable photo still goes into the report as is.
         }
       }(),
   ]);
+}
+
+Rect? _bounds(List<Offset> points) {
+  if (points.length < 2) return null;
+  var r = Rect.fromPoints(points.first, points.first);
+  for (final p in points) {
+    r = r.expandToInclude(Rect.fromPoints(p, p));
+  }
+  return r.width > 0 && r.height > 0 ? r : null;
 }
 
 // Pixel work for [compute]: top-level so it can run on another isolate

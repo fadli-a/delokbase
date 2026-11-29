@@ -547,7 +547,7 @@ class _InspectionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final i = inspection;
-    final f = i.review?.damageType ?? i.primaryFinding?.type;
+    final f = i.review?.items.firstOrNull?.type ?? i.primaryFinding?.type;
     return DsListRow(
       leading: DsAvatar(
         icon: f == null ? DsIcons.cube : DsIcons.scan,

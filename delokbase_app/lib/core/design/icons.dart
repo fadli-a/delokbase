@@ -70,7 +70,12 @@ enum DsIcons {
   eyeOff(HugeIcons.strokeRoundedViewOffSlash),
   google(HugeIcons.strokeRoundedGoogle),
   login(HugeIcons.strokeRoundedLogin03),
-  logout(HugeIcons.strokeRoundedLogout03);
+  logout(HugeIcons.strokeRoundedLogout03),
+
+  // Editing.
+  edit(HugeIcons.strokeRoundedPencilEdit02),
+  tag(HugeIcons.strokeRoundedTag01),
+  addArea(HugeIcons.strokeRoundedAddSquare);
 
   const DsIcons(this.data);
   final List<List<dynamic>> data;

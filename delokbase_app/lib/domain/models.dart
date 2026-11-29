@@ -157,6 +157,38 @@ const objectElements = <String>[
   'Other',
 ];
 
+/// A named kind of damage for an element, from the damage catalog: the
+/// project's defaults (`damageCatalog`) or the inspector's own
+/// (`users/{uid}/damageCatalog`), reusable across inspections. [category]
+/// is one of the base damage types, which sets the overlay colour, the
+/// on-device refinement and the default rate.
+class DamageName {
+  const DamageName({required this.id, required this.element, required this.name, required this.category, this.custom = false, this.order = 0});
+
+  final String id;
+  final String element;
+  final String name;
+  final DamageType category;
+
+  /// The inspector's own entry (not a project default).
+  final bool custom;
+  final int order;
+
+  static DamageName? tryFrom(String id, Map<String, Object?> m, {bool custom = false}) {
+    final name = (m['name'] as String?)?.trim() ?? '';
+    final element = (m['element'] as String?)?.trim() ?? '';
+    if (name.isEmpty || element.isEmpty || !DamageType.values.any((t) => t.wire == m['category'])) return null;
+    return DamageName(
+      id: id,
+      element: element,
+      name: name,
+      category: DamageType.fromWire(m['category'] as String?),
+      custom: custom,
+      order: ((m['order'] as num?) ?? 0).toInt(),
+    );
+  }
+}
+
 /// How a finding's outline was obtained, from roughest to most precise.
 enum OutlineSource {
   detected('detected', 'AI outline'),
@@ -185,6 +217,7 @@ class DamageFinding {
     this.box,
     this.outline = const [],
     this.outlineSource,
+    this.label,
   });
 
   final DamageType type;
@@ -208,19 +241,33 @@ class DamageFinding {
   /// How [outline] was made; null for findings saved before this existed.
   final OutlineSource? outlineSource;
 
+  /// The inspector's own name for this damage (from the damage catalog);
+  /// null shows the [type]'s label.
+  final String? label;
+
+  /// What to call this damage: the custom [label], or the type's label.
+  String get name => (label?.trim().isNotEmpty ?? false) ? label!.trim() : type.label;
+
   DamageFinding copyWith({
+    DamageType? type,
+    Severity? severity,
+    ObjectMaterial? material,
+    String? component,
+    String? label,
+    bool clearLabel = false,
     int? photoIndex,
     Rect? box,
     List<Offset>? outline,
     OutlineSource? outlineSource,
     bool clearGeometry = false,
   }) => DamageFinding(
-    type: type,
-    severity: severity,
+    type: type ?? this.type,
+    severity: severity ?? this.severity,
     description: description,
     confidence: confidence,
-    material: material,
-    component: component,
+    material: material ?? this.material,
+    component: component ?? this.component,
+    label: clearLabel ? null : (label ?? this.label),
     photoIndex: photoIndex ?? this.photoIndex,
     box: clearGeometry ? null : (box ?? this.box),
     outline: clearGeometry ? const [] : (outline ?? this.outline),
@@ -238,6 +285,7 @@ class DamageFinding {
     if (box case final b?) 'box': {'left': b.left, 'top': b.top, 'right': b.right, 'bottom': b.bottom},
     if (outline.isNotEmpty) 'outline': [for (final p in outline) {'x': p.dx, 'y': p.dy}],
     if (outlineSource case final s?) 'outlineSource': s.wire,
+    if (label case final l? when l.trim().isNotEmpty) 'label': l.trim(),
   };
 
   factory DamageFinding.fromMap(Map<String, Object?> m) => DamageFinding(
@@ -250,6 +298,7 @@ class DamageFinding {
     photoIndex: ((m['photoIndex'] as num?) ?? 0).toInt(),
     box: _box(m['box']),
     outlineSource: OutlineSource.fromWire(m['outlineSource']),
+    label: m['label'] as String?,
     outline: [
       for (final p in (m['outline'] as List? ?? const []))
         if (p case {'x': final num x, 'y': final num y}) Offset(x.toDouble(), y.toDouble()),
@@ -404,40 +453,235 @@ class Measurement {
   }
 }
 
-/// 07 · The inspector's confirmed reading of the detection.
-class Review {
-  const Review({
+/// Calibration of one photo: a segment of known length in the scene.
+class PhotoScale {
+  const PhotoScale({required this.photoIndex, required this.reference, required this.lengthM});
+  final int photoIndex;
+
+  /// Ends of the reference segment, normalized to the photo (0..1).
+  final (Offset, Offset) reference;
+  final double lengthM;
+
+  Map<String, Object?> toMap() => {
+    'photoIndex': photoIndex,
+    'reference': [
+      {'x': reference.$1.dx, 'y': reference.$1.dy},
+      {'x': reference.$2.dx, 'y': reference.$2.dy},
+    ],
+    'lengthM': lengthM,
+  };
+
+  factory PhotoScale.fromMap(Map<String, Object?> m) {
+    final r = [for (final p in m['reference'] as List) Map<String, Object?>.from(p as Map)];
+    Offset at(int i) => Offset((r[i]['x'] as num).toDouble(), (r[i]['y'] as num).toDouble());
+    return PhotoScale(
+      photoIndex: ((m['photoIndex'] as num?) ?? 0).toInt(),
+      reference: (at(0), at(1)),
+      lengthM: (m['lengthM'] as num).toDouble(),
+    );
+  }
+}
+
+/// One damage the inspector approved for the report: its polygon, what it
+/// is, and how much of it there is (measured on the calibrated photo, or in
+/// the field).
+class ApprovedItem {
+  const ApprovedItem({
+    required this.type,
+    required this.label,
     required this.component,
     required this.material,
-    required this.damageType,
     required this.severity,
-    required this.measurement,
-    this.notes = '',
+    required this.photoIndex,
+    required this.quantity,
+    required this.unit,
+    required this.method,
+    this.outline = const [],
+    this.findingIndex,
   });
 
+  final DamageType type;
+
+  /// What the damage is called in the report (custom name or type label).
+  final String label;
   final String component;
   final ObjectMaterial material;
-  final DamageType damageType;
   final Severity severity;
-  final Measurement measurement;
+  final int photoIndex;
+  final double quantity;
+
+  /// `m2`, `m` or `unit`, as the rate card prices it.
+  final String unit;
+  final MeasureMethod method;
+
+  /// The approved polygon (normalized to the photo).
+  final List<Offset> outline;
+
+  /// Which detection finding this came from; null when added by hand.
+  final int? findingIndex;
+
+  Map<String, Object?> toMap() => {
+    'type': type.wire,
+    'label': label,
+    'component': component,
+    'material': material.wire,
+    'severity': severity.wire,
+    'photoIndex': photoIndex,
+    'quantity': quantity,
+    'unit': unit,
+    'method': method.name,
+    'outline': [for (final p in outline) {'x': p.dx, 'y': p.dy}],
+    'findingIndex': findingIndex,
+  };
+
+  factory ApprovedItem.fromMap(Map<String, Object?> m) {
+    final type = DamageType.fromWire(m['type'] as String?);
+    return ApprovedItem(
+      type: type,
+      label: (m['label'] as String?) ?? type.label,
+      component: (m['component'] as String?) ?? objectElements.last,
+      material: ObjectMaterial.fromWire(m['material'] as String?),
+      severity: Severity.fromWire(m['severity'] as String?),
+      photoIndex: ((m['photoIndex'] as num?) ?? 0).toInt(),
+      quantity: ((m['quantity'] as num?) ?? 0).toDouble(),
+      unit: (m['unit'] as String?) ?? 'm2',
+      method: MeasureMethod.values.byName((m['method'] as String?) ?? 'field'),
+      outline: [
+        for (final p in (m['outline'] as List? ?? const []))
+          if (p case {'x': final num x, 'y': final num y}) Offset(x.toDouble(), y.toDouble()),
+      ],
+      findingIndex: (m['findingIndex'] as num?)?.toInt(),
+    );
+  }
+}
+
+/// 07 · What the inspector approved for the report: every damage polygon
+/// with its measured quantity, and the photo scales they were measured with.
+class Review {
+  const Review({required this.items, this.scales = const [], this.notes = ''});
+
+  final List<ApprovedItem> items;
+  final List<PhotoScale> scales;
   final String notes;
 
   Map<String, Object?> toMap() => {
-    'component': component,
-    'material': material.wire,
-    'damageType': damageType.wire,
-    'severity': severity.wire,
-    'measurement': measurement.toMap(),
+    'items': [for (final i in items) i.toMap()],
+    'scales': [for (final s in scales) s.toMap()],
     'notes': notes,
   };
 
-  factory Review.fromMap(Map<String, Object?> m) => Review(
-    component: (m['component'] as String?) ?? objectElements.last,
-    material: ObjectMaterial.fromWire(m['material'] as String?),
-    damageType: DamageType.fromWire(m['damageType'] as String?),
-    severity: Severity.fromWire(m['severity'] as String?),
-    measurement: Measurement.fromMap(Map<String, Object?>.from(m['measurement'] as Map)),
-    notes: (m['notes'] as String?) ?? '',
+  /// Reads both this shape and the earlier one-finding review
+  /// ({component, material, damageType, severity, measurement}).
+  factory Review.fromMap(Map<String, Object?> m) {
+    if (m['items'] is List) {
+      return Review(
+        items: [for (final i in m['items'] as List) ApprovedItem.fromMap(Map<String, Object?>.from(i as Map))],
+        scales: [for (final s in (m['scales'] as List? ?? const [])) PhotoScale.fromMap(Map<String, Object?>.from(s as Map))],
+        notes: (m['notes'] as String?) ?? '',
+      );
+    }
+    final legacy = Measurement.fromMap(Map<String, Object?>.from((m['measurement'] as Map?) ?? const {}));
+    final type = DamageType.fromWire(m['damageType'] as String?);
+    return Review(
+      items: [
+        ApprovedItem(
+          type: type,
+          label: type.label,
+          component: (m['component'] as String?) ?? objectElements.last,
+          material: ObjectMaterial.fromWire(m['material'] as String?),
+          severity: Severity.fromWire(m['severity'] as String?),
+          photoIndex: legacy.photoIndex,
+          quantity: legacy.quantity,
+          unit: legacy.unit,
+          method: legacy.method,
+          outline: legacy.outline,
+        ),
+      ],
+      scales: [
+        if (legacy.reference != null && legacy.referenceLengthM != null)
+          PhotoScale(photoIndex: legacy.photoIndex, reference: legacy.reference!, lengthM: legacy.referenceLengthM!),
+      ],
+      notes: (m['notes'] as String?) ?? '',
+    );
+  }
+}
+
+/// How soon a damage should be repaired.
+enum RepairPriority {
+  immediate('immediate', 'Immediate'),
+  soon('soon', 'Within 3 months'),
+  planned('planned', 'Planned maintenance'),
+  monitor('monitor', 'Monitor');
+
+  const RepairPriority(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static RepairPriority fromWire(Object? v) => values.where((p) => p.wire == v).firstOrNull ?? RepairPriority.planned;
+}
+
+/// The AI's repair and prevention advice for one approved damage.
+class PlanItem {
+  const PlanItem({
+    required this.item,
+    required this.priority,
+    required this.repair,
+    required this.prevention,
+    this.sources = const [],
+  });
+
+  /// Index into the review's approved items.
+  final int item;
+  final RepairPriority priority;
+  final List<String> repair;
+  final List<String> prevention;
+
+  /// Catalog references the advice drew on ("source: title").
+  final List<String> sources;
+
+  Map<String, Object?> toMap() => {
+    'item': item,
+    'priority': priority.wire,
+    'repair': repair,
+    'prevention': prevention,
+    'sources': sources,
+  };
+
+  factory PlanItem.fromMap(Map<String, Object?> m) => PlanItem(
+    item: ((m['item'] as num?) ?? 0).toInt(),
+    priority: RepairPriority.fromWire(m['priority']),
+    repair: [for (final r in (m['repair'] as List? ?? const [])) '$r'],
+    prevention: [for (final r in (m['prevention'] as List? ?? const [])) '$r'],
+    sources: [for (final r in (m['sources'] as List? ?? const [])) '$r'],
+  );
+}
+
+/// 08b · Written by the model after approval, before the PDF: how to repair
+/// each approved damage and how to keep it from coming back. Quantities and
+/// costs stay the server's; the plan only explains and advises.
+class RepairPlan {
+  const RepairPlan({required this.summary, required this.items, required this.engine, required this.at});
+  final String summary;
+  final List<PlanItem> items;
+
+  /// Runtime that wrote it, e.g. `gemini-nano`, `gemini-cloud`.
+  final String engine;
+  final DateTime at;
+
+  PlanItem? forItem(int index) => items.where((p) => p.item == index).firstOrNull;
+
+  Map<String, Object?> toMap() => {
+    'summary': summary,
+    'items': [for (final i in items) i.toMap()],
+    'engine': engine,
+    'at': at.toUtc().toIso8601String(),
+  };
+
+  factory RepairPlan.fromMap(Map<String, Object?> m) => RepairPlan(
+    summary: (m['summary'] as String?) ?? '',
+    items: [for (final i in (m['items'] as List? ?? const [])) PlanItem.fromMap(Map<String, Object?>.from(i as Map))],
+    engine: (m['engine'] as String?) ?? 'unknown',
+    at: DateTime.tryParse('${m['at']}') ?? DateTime.now(),
   );
 }
 
@@ -513,6 +757,7 @@ class Inspection {
     this.guidance,
     this.review,
     this.estimate,
+    this.plan,
     this.reportPath,
     this.error,
   });
@@ -541,6 +786,9 @@ class Inspection {
   final RepairGuidance? guidance;
   final Review? review;
   final CostEstimate? estimate;
+
+  /// AI repair and prevention plan, written after approval.
+  final RepairPlan? plan;
   final String? reportPath;
   final String? error;
 
@@ -561,6 +809,7 @@ class Inspection {
     RepairGuidance? guidance,
     Review? review,
     CostEstimate? estimate,
+    RepairPlan? plan,
     String? reportPath,
     String? error,
   }) => Inspection(
@@ -579,6 +828,7 @@ class Inspection {
     guidance: guidance ?? this.guidance,
     review: review ?? this.review,
     estimate: estimate ?? this.estimate,
+    plan: plan ?? this.plan,
     reportPath: reportPath ?? this.reportPath,
     error: error ?? this.error,
   );
@@ -607,6 +857,7 @@ class Inspection {
       guidance: sub('guidance') == null ? null : RepairGuidance.fromMap(sub('guidance')!),
       review: sub('review') == null ? null : Review.fromMap(sub('review')!),
       estimate: sub('estimate') == null ? null : CostEstimate.fromMap(sub('estimate')!),
+      plan: sub('plan') == null ? null : RepairPlan.fromMap(sub('plan')!),
       reportPath: m['reportPath'] as String?,
       error: m['error'] as String?,
     );
