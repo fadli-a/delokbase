@@ -43,9 +43,13 @@ class DsBadge extends StatelessWidget {
             ),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: DsText.small.copyWith(fontSize: DsFontSize.xs, fontWeight: FontWeight.w600, color: fg, height: 1),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DsText.small.copyWith(fontSize: DsFontSize.xs, fontWeight: FontWeight.w600, color: fg, height: 1),
+            ),
           ),
         ],
       ),

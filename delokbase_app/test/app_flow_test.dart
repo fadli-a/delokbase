@@ -589,6 +589,60 @@ void main() {
     expect(result!.items.single.findingIndex, 0);
   });
 
+  testWidgets('the estimate fits a phone-width screen', (tester) async {
+    // iPhone width; tall so every lazily-built section is laid out.
+    tester.view.physicalSize = const Size(393, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // A saved personal card's version, as Firestore writes it: long enough
+    // to overflow a Row beside the total.
+    final cards = [for (final c in testCards()) c.withVersion('personal-1764400000000000-AbCdEfGhIjKlMnOpQrSt')];
+    final s = AppServices(
+      backend: TestBackend(rateCards: cards, latency: Duration.zero),
+      ai: TestAi(),
+      guidance: TestGuidance(),
+      rateCards: cards,
+    );
+    late String id;
+    await tester.runAsync(() async {
+      final p = InspectionPipeline(s);
+      id = await p.beginAndUpload(requestId: 'phone', objectName: 'Column C2', location: 'Block A', photos: [_png1x1], currency: 'IDR');
+      await p.detect(id);
+      final i = await s.backend.watchInspection(id).first;
+      await p.estimate(
+        i,
+        const Review(
+          items: [
+            ApprovedItem(
+              type: DamageType.crack,
+              label: 'Crack',
+              component: 'Beam',
+              material: ObjectMaterial.concrete,
+              severity: Severity.moderate,
+              photoIndex: 0,
+              quantity: 3,
+              unit: 'm',
+              method: MeasureMethod.field,
+              findingIndex: 0,
+            ),
+          ],
+        ),
+      );
+    });
+
+    await tester.pumpWidget(
+      ServicesScope(
+        services: s,
+        child: MaterialApp(theme: DsTheme.light(), home: InspectionScreen(inspectionId: id)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Estimated total'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('approval prices every damage, the AI writes the plan, and the PDF follows', (tester) async {
     final s = testServices();
     final ai = s.ai as TestAi;

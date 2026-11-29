@@ -710,10 +710,15 @@ class _EstimateTable extends StatelessWidget {
         DsKeyValue(label: 'Subtotal', value: Text(money(estimate.subtotal))),
         for (final f in estimate.fees.entries) DsKeyValue(label: f.key, value: Text(money(f.value))),
         const SizedBox(height: DsSpace.s3),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+        // Wrap, not Row: on a phone the rate badge drops below the total
+        // instead of squeezing it to a sliver.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.end,
+          spacing: DsSpace.s3,
+          runSpacing: DsSpace.s2,
           children: [
-            Expanded(child: DsStat(label: 'Estimated total', value: money(estimate.total), size: 28)),
+            DsStat(label: 'Estimated total', value: money(estimate.total), size: 28),
             DsBadge('${estimate.currency} · rate ${estimate.rateVersion}'),
           ],
         ),

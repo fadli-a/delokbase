@@ -90,8 +90,12 @@ abstract final class DsToast {
                 ),
                 const SizedBox(width: DsSpace.s3),
                 Flexible(
+                  // Clamped: a raw exception can run to many lines and push a
+                  // floating SnackBar off the top of the screen.
                   child: Text(
                     message,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
                     style: DsText.body.copyWith(fontWeight: FontWeight.w500, color: c.onPrimary),
                   ),
                 ),
