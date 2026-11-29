@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
+import 'storage_bytes.dart';
 import '../../domain/models.dart';
 import '../../domain/photos.dart';
 import '../../domain/services.dart';
@@ -105,7 +106,7 @@ class FirebaseBackend implements InspectionBackend {
       // The previous upload might have succeeded before its response was lost.
       // Storage slots are immutable. Accept a replay only for identical input.
       try {
-        if (listEquals(await ref.getData(PhotoRules.maxBytes), bytes)) return;
+        if (listEquals(await readStorageBytes(ref, PhotoRules.maxBytes), bytes)) return;
       } on FirebaseException {
         // Preserve the upload error when there is no committed object.
       }
@@ -118,7 +119,7 @@ class FirebaseBackend implements InspectionBackend {
     final doc = await _db.doc('inspections/$inspectionId').get();
     final count = ((doc.data()?['photoCount'] as num?) ?? 1).toInt();
     final photos = await Future.wait([
-      for (var i = 0; i < count; i++) _object(inspectionId, 'photos/$i').getData(PhotoRules.maxBytes),
+      for (var i = 0; i < count; i++) readStorageBytes(_object(inspectionId, 'photos/$i'), PhotoRules.maxBytes),
     ]);
     return photos.map((photo) => photo ?? (throw StateError('A reserved photo is missing.'))).toList();
   }
@@ -175,6 +176,6 @@ class FirebaseBackend implements InspectionBackend {
 
   @override
   Future<Uint8List> loadReport(String inspectionId) async =>
-      await _object(inspectionId, 'report.pdf').getData(180 * 1024 * 1024) ??
+      await readStorageBytes(_object(inspectionId, 'report.pdf'), 180 * 1024 * 1024) ??
       (throw StateError('The saved inspection report is missing.'));
 }

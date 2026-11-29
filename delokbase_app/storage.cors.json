@@ -1,0 +1,13 @@
+[
+  {
+    "origin": [
+      "https://delokbase.web.app",
+      "https://delokbase.firebaseapp.com",
+      "http://localhost:8085",
+      "http://127.0.0.1:8085"
+    ],
+    "method": ["GET", "HEAD"],
+    "responseHeader": ["Content-Type", "Content-Length", "Content-Range", "Authorization", "X-Firebase-AppCheck", "x-goog-meta-*"],
+    "maxAgeSeconds": 3600
+  }
+]
