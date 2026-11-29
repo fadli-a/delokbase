@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' show Offset;
 
 import '../../domain/models.dart';
 import '../../domain/services.dart';
@@ -13,6 +14,15 @@ abstract class LocalPromptEngine implements AiEngine {
       AiPrompts.parseFindings(
         await generate(AiPrompts.detectionInstruction, photo: jpeg),
       );
+
+  @override
+  Future<List<Offset>> traceDamage(Uint8List crop, {required DamageType type, String? component}) async =>
+      AiPrompts.parseTrace(await generate(AiPrompts.traceInstruction(type, component: component), photo: crop));
+
+  /// On-device models do not produce segmentation masks.
+  @override
+  Future<List<SegmentMask>> segmentDamage(Uint8List crop, {required DamageType type, String? component}) =>
+      throw UnsupportedError('On-device models do not segment.');
 
   @override
   Future<String> chat({

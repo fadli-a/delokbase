@@ -2,6 +2,7 @@
 library;
 
 import 'dart:typed_data';
+import 'dart:ui' show Offset, Rect;
 
 import 'models.dart';
 
@@ -90,6 +91,16 @@ class ChatTurn {
   final String text;
 }
 
+/// One segmentation mask from the model, relative to the image it was given
+/// (a crop): [box] normalized 0..1, and either a [png] probability map
+/// (0..255, stretched over the box) or a [polygon] normalized 0..1.
+class SegmentMask {
+  const SegmentMask({required this.box, this.png, this.polygon = const []});
+  final Rect box;
+  final Uint8List? png;
+  final List<Offset> polygon;
+}
+
 /// Model runtime behind damage detection (05) and guidance writing (06).
 abstract interface class AiEngine {
   /// Short id stored with results, e.g. `gemini-nano`, `gemini-cloud`.
@@ -102,6 +113,17 @@ abstract interface class AiEngine {
   Future<bool> get supportsText;
 
   Future<List<DamageFinding>> detectDamage(Uint8List jpeg);
+
+  /// Second, zoomed-in pass: traces one damaged region precisely on a
+  /// close-up [crop] of it. Points are normalized to the crop (0..1): along
+  /// the line for a crack, around the edge for an area. Empty when the
+  /// damage is not visible in the crop.
+  Future<List<Offset>> traceDamage(Uint8List crop, {required DamageType type, String? component});
+
+  /// Pixel segmentation masks of the damage in a close-up [crop], from a
+  /// model that supports segmentation. Empty when it found none; throws
+  /// [UnsupportedError] where segmentation is not available.
+  Future<List<SegmentMask>> segmentDamage(Uint8List crop, {required DamageType type, String? component});
 
   Future<String> writeGuidance({
     required DamageType type,

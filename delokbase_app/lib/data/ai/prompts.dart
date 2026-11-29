@@ -76,6 +76,131 @@ If there is no damage, return {"findings":[]}. Do not guess beyond what is visib
     'required': ['findings'],
   };
 
+  /// Zoom-refine prompt: the image is a close-up crop around ONE finding, so
+  /// the model can follow the edge at a much higher effective resolution.
+  static String traceInstruction(DamageType type, {String? component}) {
+    final what = '${type.label.toLowerCase()}${component == null ? '' : ' on the ${component.toLowerCase()}'}';
+    final how = type == DamageType.crack
+        ? 'Follow the centre line of the crack from one end to the other, in order, with a point at '
+              'every bend (10 to 80 points). If it branches, follow the longest branch.'
+        : 'Follow the outer edge of the damaged area closely (where the surface is broken, spalled, '
+              'rusted, stained or missing), in order around the shape, with a point wherever the edge '
+              'changes direction (12 to 80 points). Do not include sound, undamaged surface.';
+    return '''
+This image is a close-up crop around one damaged area: $what.
+Trace that damage precisely. Reply ONLY with JSON: {"outline":[[y,x],...]}
+Coordinates are integers from 0 to 1000 relative to THIS image's height (y)
+and width (x), origin at the top-left.
+$how
+If the damage is not visible in this image, return {"outline":[]}.
+''';
+  }
+
+  /// What to segment for each damage type, in the words a segmentation
+  /// model responds to best.
+  static String segmentTarget(DamageType type) => switch (type) {
+    DamageType.crack => 'cracks',
+    DamageType.spalling => 'spalled or broken-off concrete, where the surface is missing and the rough core is exposed',
+    DamageType.exposedRebar => 'exposed reinforcing steel bars',
+    DamageType.corrosion => 'rusted or corroded surface',
+    DamageType.coatingFailure => 'peeling, flaking or blistered paint or coating',
+    DamageType.delamination => 'delaminated or detached surface layer',
+    DamageType.wear => 'worn or abraded surface',
+    DamageType.moisture => 'water stains, damp patches or efflorescence',
+    DamageType.decay => 'rotten or decayed material',
+    DamageType.deformation => 'bent or deformed part',
+    DamageType.breakage => 'broken or missing part',
+    DamageType.other => 'damaged area',
+  };
+
+  /// Segmentation prompt in the form Google documents for Gemini masks.
+  static String segmentInstruction(DamageType type, {String? component}) {
+    final where = component == null ? '' : ' on the ${component.toLowerCase()}';
+    return 'Give the segmentation masks for the ${segmentTarget(type)}$where in this close-up photo. '
+        'Output a JSON list of segmentation masks where each entry contains the 2D bounding box in the key '
+        '"box_2d", the segmentation mask in key "mask", and the text label in the key "label". '
+        'Use descriptive labels.';
+  }
+
+  /// Masks from a segmentation reply. Accepts a JSON list or an object with
+  /// a list under "boxes"/"masks"; each mask is either a base64 PNG
+  /// probability map over its box_2d (with or without a data: prefix) or
+  /// a polygon of [x, y] points on 0..1000. Malformed entries are skipped.
+  static List<SegmentMask> parseMasks(String raw) {
+    final opens = [raw.indexOf('['), raw.indexOf('{')].where((i) => i >= 0);
+    if (opens.isEmpty) return const [];
+    final start = opens.reduce((a, b) => a < b ? a : b);
+    final end = raw[start] == '[' ? raw.lastIndexOf(']') : raw.lastIndexOf('}');
+    if (end <= start) return const [];
+    Object? decoded;
+    try {
+      decoded = jsonDecode(raw.substring(start, end + 1));
+    } on FormatException {
+      return const [];
+    }
+    final items = switch (decoded) {
+      List() => decoded,
+      {'boxes': final List l} || {'masks': final List l} => l,
+      _ => const [],
+    };
+    final out = <SegmentMask>[];
+    for (final item in items) {
+      if (item is! Map) continue;
+      final box = _box(item['box_2d']);
+      if (box == null) continue;
+      final mask = item['mask'];
+      if (mask is String) {
+        final comma = mask.indexOf(',');
+        final data = mask.startsWith('data:') && comma > 0 ? mask.substring(comma + 1) : mask;
+        try {
+          final png = base64Decode(data.trim());
+          // PNG signature.
+          if (png.length > 8 && png[0] == 0x89 && png[1] == 0x50 && png[2] == 0x4E && png[3] == 0x47) {
+            out.add(SegmentMask(box: box, png: png));
+          }
+        } on FormatException {
+          continue;
+        }
+      } else if (mask is List) {
+        final polygon = <Offset>[
+          for (final p in mask)
+            if (p is List && p.length == 2 && p.every((n) => n is num && n.isFinite))
+              Offset(((p[0] as num) / 1000).clamp(0.0, 1.0).toDouble(), ((p[1] as num) / 1000).clamp(0.0, 1.0).toDouble()),
+        ];
+        if (polygon.length >= 3) out.add(SegmentMask(box: box, polygon: polygon));
+      }
+    }
+    return out;
+  }
+
+  /// JSON Schema for [traceInstruction].
+  static final Map<String, Object?> traceSchema = {
+    'type': 'object',
+    'properties': {
+      'outline': {
+        'type': 'array',
+        'items': {
+          'type': 'array',
+          'items': {'type': 'integer'},
+          'minItems': 2,
+          'maxItems': 2,
+        },
+        'maxItems': 80,
+      },
+    },
+    'required': ['outline'],
+  };
+
+  /// Points from a [traceInstruction] reply, normalized to the crop.
+  static List<Offset> parseTrace(String raw) {
+    final start = raw.indexOf('{');
+    final end = raw.lastIndexOf('}');
+    if (start < 0 || end <= start) throw const FormatException('Missing outline JSON.');
+    final decoded = jsonDecode(raw.substring(start, end + 1));
+    if (decoded is! Map) throw const FormatException('Expected an outline object.');
+    return _outline(decoded['outline'], max: 80);
+  }
+
   static String guidancePrompt({
     required DamageType type,
     required String component,
@@ -160,16 +285,11 @@ $report
         'The model returned an incomplete or unrecognized finding.',
       );
     }
-    final finding = DamageFinding.fromMap(entry);
-    return DamageFinding(
-      type: finding.type,
-      severity: finding.severity,
-      description: finding.description,
-      confidence: finding.confidence,
-      material: finding.material,
-      component: finding.component,
+    final outline = _outline(entry['outline']);
+    return DamageFinding.fromMap(entry).copyWith(
       box: _box(entry['box_2d']),
-      outline: _outline(entry['outline']),
+      outline: outline,
+      outlineSource: outline.isEmpty ? null : OutlineSource.detected,
     );
   }
 
@@ -183,10 +303,10 @@ $report
   }
 
   /// [[y, x], ...] on 0..1000 to normalized offsets; at most 40 points.
-  static List<Offset> _outline(Object? v) {
+  static List<Offset> _outline(Object? v, {int max = 40}) {
     if (v is! List) return const [];
     final points = <Offset>[
-      for (final p in v.take(40))
+      for (final p in v.take(max))
         if (p is List && p.length == 2 && p.every((n) => n is num && n.isFinite))
           Offset(((p[1] as num) / 1000).clamp(0.0, 1.0).toDouble(), ((p[0] as num) / 1000).clamp(0.0, 1.0).toDouble()),
     ];

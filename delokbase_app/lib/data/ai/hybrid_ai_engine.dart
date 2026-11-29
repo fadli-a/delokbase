@@ -1,3 +1,5 @@
+import 'dart:ui' show Offset;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 
@@ -58,6 +60,18 @@ class HybridAiEngine implements AiEngine {
   @override
   Future<List<DamageFinding>> detectDamage(Uint8List jpeg) =>
       _route((e) => e.supportsImage, (e) => e.detectDamage(jpeg));
+
+  /// Always the cloud model: the zoomed-in tracing pass is about geometric
+  /// precision, where on-device models are weakest. Detection itself can
+  /// still run on the device.
+  @override
+  Future<List<Offset>> traceDamage(Uint8List crop, {required DamageType type, String? component}) =>
+      cloud.traceDamage(crop, type: type, component: component);
+
+  /// Masks come from the cloud segmentation model only.
+  @override
+  Future<List<SegmentMask>> segmentDamage(Uint8List crop, {required DamageType type, String? component}) =>
+      cloud.segmentDamage(crop, type: type, component: component);
 
   @override
   Future<String> chat({

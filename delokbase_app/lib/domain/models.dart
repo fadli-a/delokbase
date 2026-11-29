@@ -157,6 +157,22 @@ const objectElements = <String>[
   'Other',
 ];
 
+/// How a finding's outline was obtained, from roughest to most precise.
+enum OutlineSource {
+  detected('detected', 'AI outline'),
+  traced('traced', 'Traced by AI on a close-up'),
+  mask('mask', 'Pixel mask from Gemini'),
+  refined('refined', 'Refined to pixels on the device'),
+  snapped('snapped', 'Snapped to the crack'),
+  edited('edited', 'Edited by the inspector');
+
+  const OutlineSource(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static OutlineSource? fromWire(Object? v) => values.where((s) => s.wire == v).firstOrNull;
+}
+
 class DamageFinding {
   const DamageFinding({
     required this.type,
@@ -168,6 +184,7 @@ class DamageFinding {
     this.photoIndex = 0,
     this.box,
     this.outline = const [],
+    this.outlineSource,
   });
 
   final DamageType type;
@@ -188,6 +205,28 @@ class DamageFinding {
   /// for areas, or points along the line for cracks. Empty when unknown.
   final List<Offset> outline;
 
+  /// How [outline] was made; null for findings saved before this existed.
+  final OutlineSource? outlineSource;
+
+  DamageFinding copyWith({
+    int? photoIndex,
+    Rect? box,
+    List<Offset>? outline,
+    OutlineSource? outlineSource,
+    bool clearGeometry = false,
+  }) => DamageFinding(
+    type: type,
+    severity: severity,
+    description: description,
+    confidence: confidence,
+    material: material,
+    component: component,
+    photoIndex: photoIndex ?? this.photoIndex,
+    box: clearGeometry ? null : (box ?? this.box),
+    outline: clearGeometry ? const [] : (outline ?? this.outline),
+    outlineSource: outlineSource ?? this.outlineSource,
+  );
+
   Map<String, Object?> toMap() => {
     'type': type.wire,
     'severity': severity.wire,
@@ -198,6 +237,7 @@ class DamageFinding {
     'photoIndex': photoIndex,
     if (box case final b?) 'box': {'left': b.left, 'top': b.top, 'right': b.right, 'bottom': b.bottom},
     if (outline.isNotEmpty) 'outline': [for (final p in outline) {'x': p.dx, 'y': p.dy}],
+    if (outlineSource case final s?) 'outlineSource': s.wire,
   };
 
   factory DamageFinding.fromMap(Map<String, Object?> m) => DamageFinding(
@@ -209,6 +249,7 @@ class DamageFinding {
     component: m['component'] as String?,
     photoIndex: ((m['photoIndex'] as num?) ?? 0).toInt(),
     box: _box(m['box']),
+    outlineSource: OutlineSource.fromWire(m['outlineSource']),
     outline: [
       for (final p in (m['outline'] as List? ?? const []))
         if (p case {'x': final num x, 'y': final num y}) Offset(x.toDouble(), y.toDouble()),

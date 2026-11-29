@@ -5,6 +5,15 @@ import 'package:delokbase_app/domain/models.dart';
 import 'package:delokbase_app/domain/services.dart';
 
 class TestAi implements AiEngine {
+  TestAi({this.masks = const [], this.type = DamageType.crack});
+
+  /// Damage type of the one finding [detectDamage] reports.
+  final DamageType type;
+
+  /// What [segmentDamage] returns (none by default, so tests take the
+  /// trace-and-refine path unless they set masks).
+  final List<SegmentMask> masks;
+
   @override
   String get id => 'test-engine';
   @override
@@ -14,7 +23,7 @@ class TestAi implements AiEngine {
   @override
   Future<List<DamageFinding>> detectDamage(Uint8List image) async => [
     DamageFinding(
-      type: DamageType.crack,
+      type: type,
       severity: Severity.moderate,
       component: 'Wall',
       material: ObjectMaterial.concrete,
@@ -24,6 +33,16 @@ class TestAi implements AiEngine {
       outline: [Offset(.1, .2), Offset(.4, .5), Offset(.6, .7)],
     ),
   ];
+  /// Crop-relative trace: a diamond touching the middle of each crop edge,
+  /// so tests can check the mapping back to the photo.
+  @override
+  Future<List<Offset>> traceDamage(Uint8List crop, {required DamageType type, String? component}) async =>
+      const [Offset(.5, 0), Offset(1, .5), Offset(.5, 1), Offset(0, .5)];
+
+  @override
+  Future<List<SegmentMask>> segmentDamage(Uint8List crop, {required DamageType type, String? component}) async =>
+      masks;
+
   @override
   Future<String> writeGuidance({
     required DamageType type,

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' show Offset;
 
 import 'package:firebase_ai/firebase_ai.dart';
 
@@ -32,6 +33,37 @@ class GeminiCloudEngine implements AiEngine {
     ),
   );
 
+  /// Zoom-refine tracer: deterministic, thinking off (Google's guidance for
+  /// spatial tasks). Falls back to the model's default thinking if the model
+  /// rejects the thinking level.
+  GenerativeModel _tracer({required bool minimalThinking}) => _ai.generativeModel(
+    model: _modelName,
+    generationConfig: GenerationConfig(
+      temperature: 0,
+      responseMimeType: 'application/json',
+      responseJsonSchema: AiPrompts.traceSchema,
+      thinkingConfig: minimalThinking ? ThinkingConfig.withThinkingLevel(ThinkingLevel.minimal) : null,
+    ),
+  );
+  late final _tracerFast = _tracer(minimalThinking: true);
+  late final _tracerPlain = _tracer(minimalThinking: false);
+  bool _thinkingLevelRejected = false;
+
+  /// Segmentation model: Gemini 3.x does not return masks, so this is a
+  /// separate model (DELOK_SEGMENT_MODEL, empty to disable), with thinking
+  /// off as Google recommends for segmentation.
+  static const segmentModelName = String.fromEnvironment('DELOK_SEGMENT_MODEL', defaultValue: 'gemini-2.5-flash');
+  late final _segmenter = _ai.generativeModel(
+    model: segmentModelName,
+    generationConfig: GenerationConfig(
+      responseMimeType: 'application/json',
+      thinkingConfig: segmentModelName.startsWith('gemini-2.')
+          ? ThinkingConfig.withThinkingBudget(0)
+          : ThinkingConfig.withThinkingLevel(ThinkingLevel.minimal),
+    ),
+  );
+  bool _segmentationOff = segmentModelName.isEmpty;
+
   late final _text = _ai.generativeModel(
     model: _modelName,
     generationConfig: GenerationConfig(temperature: 0.2, maxOutputTokens: 1024),
@@ -55,6 +87,47 @@ class GeminiCloudEngine implements AiEngine {
       ]),
     ]);
     return AiPrompts.parseFindings(res.text ?? '');
+  }
+
+  @override
+  Future<List<Offset>> traceDamage(Uint8List crop, {required DamageType type, String? component}) async {
+    final prompt = [
+      Content.multi([
+        TextPart(AiPrompts.traceInstruction(type, component: component)),
+        // The crop is small; ask for the highest detail the model offers.
+        InlineDataPart(PhotoRules.mimeOf(crop) ?? 'image/png', crop, mediaResolution: MediaResolution.high),
+      ]),
+    ];
+    if (!_thinkingLevelRejected) {
+      try {
+        return AiPrompts.parseTrace((await _tracerFast.generateContent(prompt)).text ?? '');
+      } on FirebaseAIException catch (e) {
+        if (!e.message.toLowerCase().contains('thinking')) rethrow;
+        _thinkingLevelRejected = true;
+      }
+    }
+    return AiPrompts.parseTrace((await _tracerPlain.generateContent(prompt)).text ?? '');
+  }
+
+  @override
+  Future<List<SegmentMask>> segmentDamage(Uint8List crop, {required DamageType type, String? component}) async {
+    if (_segmentationOff) throw UnsupportedError('Segmentation is turned off.');
+    try {
+      final res = await _segmenter.generateContent([
+        Content.multi([
+          TextPart(AiPrompts.segmentInstruction(type, component: component)),
+          InlineDataPart(PhotoRules.mimeOf(crop) ?? 'image/png', crop),
+        ]),
+      ]);
+      return AiPrompts.parseMasks(res.text ?? '');
+    } on FirebaseAIException catch (e) {
+      // The model is not available to this project: stop asking this session.
+      final m = e.message.toLowerCase();
+      if (m.contains('not found') || m.contains('not supported') || m.contains('permission') || m.contains('404')) {
+        _segmentationOff = true;
+      }
+      rethrow;
+    }
   }
 
   @override

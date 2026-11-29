@@ -37,7 +37,8 @@ const box = z.object({left: probability, top: probability, right: probability, b
 const finding = z.object({
   type: z.enum(damageTypes), severity: z.enum(severities), description: text(1800),
   confidence: probability, component: z.string().max(300).nullable(), material: z.enum(materials).nullable(), photoIndex,
-  box: box.nullish(), outline: z.array(point).max(40).default([]),
+  box: box.nullish(), outline: z.array(point).max(160).default([]),
+  outlineSource: z.enum(['detected', 'traced', 'mask', 'refined', 'snapped', 'edited']).nullish(),
 });
 const finish = lease.extend({detection: z.object({
   findings: z.array(finding).max(100), engine: text(200), at: z.string().max(64),

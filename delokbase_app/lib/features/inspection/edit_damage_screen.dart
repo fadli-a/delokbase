@@ -9,6 +9,9 @@ import '../../domain/models.dart';
 import 'damage_overlay.dart';
 import 'status_ui.dart';
 
+/// Matches the server's limit on points per outline.
+const maxOutlinePoints = 160;
+
 /// The inspector corrects the AI's damage areas before review: drag a point
 /// to move it, tap to add one, redraw an area from scratch, or delete a
 /// finding that is not damage. Saved with `reviseFindings`.
@@ -94,17 +97,9 @@ class _EditDamageScreenState extends State<EditDamageScreen> {
     } else if (outline.isEmpty) {
       box = null;
     }
-    _findings[index] = DamageFinding(
-      type: f.type,
-      severity: f.severity,
-      description: f.description,
-      confidence: f.confidence,
-      material: f.material,
-      component: f.component,
-      photoIndex: f.photoIndex,
-      box: box,
-      outline: outline,
-    );
+    _findings[index] = outline.isEmpty && box == null
+        ? f.copyWith(clearGeometry: true, outlineSource: OutlineSource.edited)
+        : f.copyWith(box: box, outline: outline, outlineSource: OutlineSource.edited);
   }
 
   Offset _norm(Offset local, Size size) =>
@@ -142,6 +137,10 @@ class _EditDamageScreenState extends State<EditDamageScreen> {
     }
     final f = _findings[sel];
     final pts = [...f.outline];
+    if (pts.length >= maxOutlinePoints) {
+      DsToast.show(context, 'An area can have at most $maxOutlinePoints points.', error: true);
+      return;
+    }
     if (f.type == DamageType.crack || pts.length < 3) {
       pts.add(p);
     } else {
@@ -463,7 +462,12 @@ class _FindingTile extends StatelessWidget {
                     children: [
                       Text(f.type.label, style: DsText.bodyStrong.copyWith(color: c.textStrong)),
                       Text(
-                        f.outline.isEmpty ? 'No area drawn' : '${f.outline.length} points',
+                        f.outline.isEmpty
+                            ? 'No area drawn'
+                            : [
+                                '${f.outline.length} points',
+                                if (f.outlineSource case final s?) s.label.toLowerCase(),
+                              ].join(' · '),
                         style: DsText.small.copyWith(color: c.textSubtle, fontWeight: FontWeight.w400),
                       ),
                     ],
