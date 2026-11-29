@@ -12,6 +12,10 @@ import '../../domain/services.dart';
 import '../review/review_screen.dart';
 import 'pipeline.dart';
 import 'report_chat.dart';
+import '../../core/telemetry.dart';
+import '../../core/util/download.dart';
+import 'damage_overlay.dart';
+import 'edit_damage_screen.dart';
 import 'status_ui.dart';
 
 /// One inspection from detection to shared report (blocks 05–10).
@@ -35,6 +39,9 @@ class _InspectionScreenState extends State<InspectionScreen> {
   bool _guidanceRequested = false;
 
   String? _photoError;
+
+  /// Damage overlay on the photo (segmentation), on by default.
+  bool _overlay = true;
   bool _loadingPhotos = false;
   int _loadedSlots = 0;
 
@@ -210,6 +217,8 @@ class _InspectionScreenState extends State<InspectionScreen> {
                           photos: _photos,
                           selected: _selected,
                           onSelect: (n) => setState(() => _selected = n),
+                          overlay: _overlay,
+                          onOverlay: (v) => setState(() => _overlay = v),
                         ),
                         const SizedBox(height: DsSpace.s8),
                         _Section(
@@ -227,6 +236,19 @@ class _InspectionScreenState extends State<InspectionScreen> {
                                 ? _detect
                                 : null,
                             onShowPhoto: (n) => setState(() => _selected = n),
+                            onEdit:
+                                _busy == null &&
+                                    i.status == InspectionStatus.reviewReady &&
+                                    i.detection?.findings.isNotEmpty == true &&
+                                    _photos?.isNotEmpty == true
+                                ? () => Navigator.of(context).push(
+                                    MaterialPageRoute<bool>(
+                                      settings: const RouteSettings(name: 'edit_damage'),
+                                      builder: (_) =>
+                                          EditDamageScreen(inspection: i, photos: _photos!, initialPhoto: _selected),
+                                    ),
+                                  )
+                                : null,
                           ),
                         ),
                         _Section(
@@ -292,9 +314,77 @@ class _InspectionScreenState extends State<InspectionScreen> {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.inspection, required this.photos, required this.selected, required this.onSelect});
+/// Saves the shown photo with its damage areas burned in (web).
+class _DownloadAnnotated extends StatefulWidget {
+  const _DownloadAnnotated({required this.inspection, required this.photo, required this.index, required this.findings});
   final Inspection inspection;
+  final Uint8List photo;
+  final int index;
+  final List<DamageFinding> findings;
+
+  @override
+  State<_DownloadAnnotated> createState() => _DownloadAnnotatedState();
+}
+
+class _DownloadAnnotatedState extends State<_DownloadAnnotated> {
+  bool _busy = false;
+
+  Future<void> _download() async {
+    setState(() => _busy = true);
+    try {
+      final png = await annotatePhoto(widget.photo, widget.findings);
+      final name = widget.inspection.objectName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-').toLowerCase();
+      await downloadBytes(png, filename: 'delokbase-$name-photo-${widget.index + 1}.png', mimeType: 'image/png');
+      Telemetry.event('annotated_photo_downloaded');
+    } catch (e) {
+      if (mounted) DsToast.show(context, 'Could not prepare the photo: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ds;
+    return Tooltip(
+      message: 'Download annotated photo',
+      child: Semantics(
+        button: true,
+        label: 'Download annotated photo',
+        excludeSemantics: true,
+        child: GestureDetector(
+          onTap: _busy ? null : _download,
+          child: Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: c.bg.withValues(alpha: .92),
+              shape: BoxShape.circle,
+              boxShadow: DsShadow.sh1,
+            ),
+            child: _busy
+                ? DsSpinner(size: 14, color: c.textStrong)
+                : DsIcon(DsIcons.receive, size: 16, color: c.textStrong),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.inspection,
+    required this.photos,
+    required this.selected,
+    required this.onSelect,
+    required this.overlay,
+    required this.onOverlay,
+  });
+  final Inspection inspection;
+  final bool overlay;
+  final ValueChanged<bool> onOverlay;
   final List<Uint8List>? photos;
   final int selected;
   final ValueChanged<int> onSelect;
@@ -303,6 +393,8 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.ds;
     final i = inspection;
+    final shown = photos == null || photos!.isEmpty ? 0 : selected.clamp(0, photos!.length - 1);
+    final onPhoto = [...?i.detection?.findings.where((f) => f.photoIndex == shown)];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -315,11 +407,26 @@ class _Header extends StatelessWidget {
                 : Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.memory(
-                        photos![selected.clamp(0, photos!.length - 1)],
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
+                      DamagePhoto(
+                        bytes: photos![shown],
+                        findings: onPhoto,
+                        showOverlay: overlay,
                       ),
+                      if (onPhoto.any((f) => f.box != null || f.outline.isNotEmpty))
+                        Positioned(
+                          left: DsSpace.s3,
+                          top: DsSpace.s3,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              OverlayToggle(value: overlay, onChanged: onOverlay, count: onPhoto.length),
+                              if (canDownloadFiles) ...[
+                                const SizedBox(width: DsSpace.s2),
+                                _DownloadAnnotated(inspection: i, photo: photos![shown], index: shown, findings: onPhoto),
+                              ],
+                            ],
+                          ),
+                        ),
                       if (photos!.length > 1)
                         Positioned(
                           right: DsSpace.s3,
@@ -441,11 +548,20 @@ class _Section extends StatelessWidget {
 }
 
 class _Findings extends StatelessWidget {
-  const _Findings({required this.inspection, required this.busy, required this.onDetect, required this.onShowPhoto});
+  const _Findings({
+    required this.inspection,
+    required this.busy,
+    required this.onDetect,
+    required this.onShowPhoto,
+    this.onEdit,
+  });
   final Inspection inspection;
   final bool busy;
   final VoidCallback? onDetect;
   final ValueChanged<int> onShowPhoto;
+
+  /// Opens the damage-area editor (review only).
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -499,6 +615,25 @@ class _Findings extends StatelessWidget {
               ],
             ),
           ),
+        if (i.detection?.editedAt != null || onEdit != null) ...[
+          const SizedBox(height: DsSpace.s3),
+          Row(
+            children: [
+              if (i.detection?.editedAt != null)
+                const Expanded(child: Align(alignment: Alignment.centerLeft, child: DsBadge('Areas edited by inspector')))
+              else
+                const Spacer(),
+              if (onEdit != null)
+                DsButton(
+                  label: 'Edit damage areas',
+                  icon: DsIcons.ruler,
+                  variant: DsButtonVariant.secondary,
+                  size: DsButtonSize.sm,
+                  onPressed: onEdit,
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }

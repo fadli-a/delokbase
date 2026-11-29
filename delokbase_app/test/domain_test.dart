@@ -147,7 +147,44 @@ void main() {
     });
   });
 
-  group('Fmt', () {
+  group('Damage location', () {
+    test('box_2d and outline convert from 0..1000 [y, x] to normalized x/y', () {
+      final f = AiPrompts.parseFindings(
+        '{"findings":[{"type":"crack","severity":"minor","description":"Hairline crack","confidence":0.7,'
+        '"box_2d":[200,100,700,600],"outline":[[200,100],[450,350],[700,600]]}]}',
+      ).single;
+      expect(f.box, const Rect.fromLTRB(.1, .2, .6, .7));
+      expect(f.outline, const [Offset(.1, .2), Offset(.35, .45), Offset(.6, .7)]);
+    });
+
+    test('malformed geometry drops the location, not the finding', () {
+      final f = AiPrompts.parseFindings(
+        '{"findings":[{"type":"spalling","severity":"severe","description":"Spall","confidence":0.9,'
+        '"box_2d":[10,20],"outline":[[1,2,3],"x"]}]}',
+      ).single;
+      expect(f.type, DamageType.spalling);
+      expect(f.box, isNull);
+      expect(f.outline, isEmpty);
+    });
+
+    test('survives the Firestore round trip', () {
+      const f = DamageFinding(
+        type: DamageType.corrosion,
+        severity: Severity.critical,
+        description: 'Rust',
+        confidence: .99,
+        photoIndex: 1,
+        box: Rect.fromLTRB(.25, .5, .75, 1),
+        outline: [Offset(.25, .5), Offset(.75, .5), Offset(.5, 1)],
+      );
+      final back = DamageFinding.fromMap(jsonDecode(jsonEncode(f.toMap())) as Map<String, Object?>);
+      expect(back.box, f.box);
+      expect(back.outline, f.outline);
+      expect(DamageFinding.fromMap(const {'type': 'crack', 'severity': 'minor'}).box, isNull);
+    });
+  });
+
+    group('Fmt', () {
     test('rupiah and English number format', () {
       expect(Fmt.idr(12500000), 'Rp12,500,000');
       expect(Fmt.num(1234.5), '1,234.5');

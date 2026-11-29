@@ -69,8 +69,21 @@ class _ReviewScreenState extends State<ReviewScreen> {
       if (m.reference != null) _ref.addAll([m.reference!.$1, m.reference!.$2]);
       if (m.referenceLengthM != null) _refLength.text = Fmt.num(m.referenceLengthM!);
       if (_ref.length == 2) _tool = _Tool.outline;
+    } else {
+      _outline = _detectedOutline();
     }
     if (_photo != null) unawaited(_decodeSize(_photo!));
+  }
+
+  /// The detected (or inspector-edited) damage area on the current photo,
+  /// as a starting point for the measurement outline. The same damage type
+  /// first, then any finding on the photo.
+  List<Offset> _detectedOutline() {
+    final onPhoto = [
+      ...?widget.inspection.detection?.findings.where((f) => f.photoIndex == _photoIndex && f.outline.length >= 2),
+    ];
+    final match = onPhoto.where((f) => f.type == _type).firstOrNull ?? onPhoto.firstOrNull;
+    return [...?match?.outline];
   }
 
   Future<void> _decodeSize(Uint8List bytes) async {
@@ -298,6 +311,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final aspect = _imageSize == null ? 4 / 3 : _imageSize!.width / _imageSize!.height;
     final hint = _tool == _Tool.scale
         ? (_ref.isEmpty ? 'Tap both ends of something of known length (e.g. a tape measure).' : 'Tap the other end.')
+        : _outline.isNotEmpty && widget.inspection.review == null
+        ? 'The detected damage area is outlined. Tap to add points, or clear and redraw.'
         : unit == 'm2'
         ? 'Tap the corners of the damaged area to outline it.'
         : 'Tap along the crack or joint to measure its length.';
@@ -321,7 +336,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   setState(() {
                     _photoIndex = n;
                     _imageSize = null;
-                    _outline = [];
+                    _outline = _detectedOutline();
                     _ref.clear();
                     _tool = _Tool.scale;
                   });

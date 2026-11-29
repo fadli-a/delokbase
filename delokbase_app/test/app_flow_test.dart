@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:delokbase_app/app/app.dart';
@@ -12,6 +13,7 @@ import 'package:delokbase_app/domain/models.dart';
 import 'package:delokbase_app/features/capture/new_inspection_screen.dart';
 import 'package:delokbase_app/features/capture/processing_screen.dart';
 import 'package:delokbase_app/features/capture/summary_dialog.dart';
+import 'package:delokbase_app/features/inspection/edit_damage_screen.dart';
 import 'package:delokbase_app/features/inspection/inspection_screen.dart';
 import 'package:delokbase_app/features/inspection/pipeline.dart';
 import 'package:flutter/services.dart';
@@ -89,6 +91,11 @@ void main() {
     expect(find.text('test-engine'), findsWidgets);
     // Two photos: gallery strip, and findings say which photo they came from.
     expect(find.text('Photo 1 of 2'), findsOneWidget);
+    // The detected damage is drawn on the photo, with a toggle.
+    expect(find.text('Damage 1'), findsOneWidget);
+    await tester.tap(find.text('Damage 1'));
+    await tester.pump();
+    expect(find.text('Overlay off'), findsOneWidget);
     expect(find.textContaining('Photo 2 · '), findsWidgets);
 
     // 06 starts by itself; let the async request finish.
@@ -307,5 +314,91 @@ void main() {
     expect(find.byType(Dialog), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('inspector removes a wrong finding and saves the corrected areas', (tester) async {
+    tester.view.physicalSize = const Size(900, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final s = testServices();
+    late Inspection detected;
+    await tester.runAsync(() async {
+      final p = InspectionPipeline(s);
+      final id = await p.beginAndUpload(
+        requestId: 'edit',
+        objectName: 'Edit Object',
+        location: 'Km 4',
+        photos: [_png1x1],
+        currency: 'IDR',
+      );
+      await p.detect(id);
+      detected = await s.backend.watchInspection(id).first;
+    });
+    expect(detected.detection!.findings, hasLength(1));
+
+    await tester.pumpWidget(
+      ServicesScope(
+        services: s,
+        child: MaterialApp(
+          theme: DsTheme.light(),
+          home: EditDamageScreen(inspection: detected, photos: [_png1x1]),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Findings on photo 1'), findsOneWidget);
+    expect(find.text('3 points'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Remove finding'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(find.text('No findings on this photo.'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save changes'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    final after = await tester.runAsync(() => s.backend.watchInspection(detected.id).first);
+    expect(after!.detection!.findings, isEmpty);
+    expect(after.detection!.editedAt, isNotNull);
+  });
+
+  test('findings can only be revised during review', () async {
+    final s = testServices();
+    final p = InspectionPipeline(s);
+    final id = await p.beginAndUpload(
+      requestId: 'locked',
+      objectName: 'Locked',
+      location: '',
+      photos: [_png1x1],
+      currency: 'IDR',
+    );
+    // Still queued: no detection yet.
+    await expectLater(s.backend.reviseFindings(id, const []), throwsStateError);
+  });
+
+  testWidgets('annotated photos burn the damage area into a new PNG', (tester) async {
+    final s = testServices();
+    late Inspection detected;
+    late List<Uint8List> out;
+    await tester.runAsync(() async {
+      final p = InspectionPipeline(s);
+      final id = await p.beginAndUpload(
+        requestId: 'burn',
+        objectName: 'Burn',
+        location: '',
+        photos: [_png1x1, _png1x1],
+        currency: 'IDR',
+      );
+      await p.detect(id);
+      detected = await s.backend.watchInspection(id).first;
+      out = await annotatedPhotos(detected, [_png1x1, _png1x1]);
+    });
+    // Both photos have a located finding in the test detection.
+    expect(out, hasLength(2));
+    expect(out.first, isNot(equals(_png1x1)));
+    expect(out.first.sublist(1, 4), utf8.encode('PNG'));
   });
 }

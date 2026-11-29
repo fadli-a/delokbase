@@ -30,18 +30,24 @@ const start = z.object({
   inspectedAt: z.iso.datetime({offset:true}).nullish(),
   additionalCosts: z.partialRecord(z.enum(Object.keys(extras)), z.number().min(0).max(20)).default({}),
 });
+const point = z.object({x: probability, y: probability});
+// Normalized (0..1) location of a finding on its photo, for the overlay.
+const box = z.object({left: probability, top: probability, right: probability, bottom: probability})
+  .refine(b => b.right > b.left && b.bottom > b.top, 'Box must have a positive size.');
 const finding = z.object({
   type: z.enum(damageTypes), severity: z.enum(severities), description: text(1800),
   confidence: probability, component: z.string().max(300).nullable(), material: z.enum(materials).nullable(), photoIndex,
+  box: box.nullish(), outline: z.array(point).max(40).default([]),
 });
 const finish = lease.extend({detection: z.object({
   findings: z.array(finding).max(100), engine: text(200), at: z.string().max(64),
 })});
+// The inspector's corrections to the detected findings (areas, deletions).
+const revise = inspection.extend({findings: z.array(finding).max(100)});
 const guidance = inspection.extend({guidance: z.object({
   text: text(32000), engine: text(200),
   sources: z.array(z.object({id: text(200), source: text(2048), title: text(500), text: text(12000).optional()})).max(10),
 })});
-const point = z.object({x: probability, y: probability});
 const measurement = z.object({
   method: z.enum(['photo', 'field']), photoIndex, quantity: z.number().positive().max(1e9), unit,
   outline: z.array(point).max(1500), reference: z.tuple([point, point]).nullish(),
@@ -57,4 +63,4 @@ const rateCard = z.object({
   severityFactor: z.record(z.enum(severities), z.number().positive().max(100)),
   fees: z.object({mobilization: z.number().min(0).max(1e12), taxPct: probability, overheadPct: probability, taxLabel: text(100).default('VAT')}),
 });
-module.exports = {inspection, lease, start, finish, guidance, prepare, rateCard, extras};
+module.exports = {inspection, lease, start, finish, revise, guidance, prepare, rateCard, extras};

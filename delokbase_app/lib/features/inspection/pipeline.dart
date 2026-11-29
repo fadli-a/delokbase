@@ -5,6 +5,7 @@ import '../../app/services.dart';
 import '../../core/telemetry.dart';
 import '../../domain/models.dart';
 import '../report/pdf_report.dart';
+import 'damage_overlay.dart';
 
 /// Client-side steps of the pipeline in docs/architecture.html. Each method
 /// is one numbered block; server-side blocks (02, 04, 08, 10) are calls into
@@ -90,6 +91,8 @@ class InspectionPipeline {
               material: f.material,
               component: f.component,
               photoIndex: i,
+              box: f.box,
+              outline: f.outline,
             ),
           );
         }
@@ -160,9 +163,29 @@ class InspectionPipeline {
   Future<Uint8List> report(Inspection i, {List<Uint8List>? photos}) async {
     if (i.status == InspectionStatus.reported) return s.backend.loadReport(i.id);
     if (i.status != InspectionStatus.reportPending) throw StateError('Approve the estimate before building its PDF.');
-    final pdf = await buildInspectionPdf(i, photos: photos ?? await s.backend.loadPhotos(i.id));
+    final raw = photos ?? await s.backend.loadPhotos(i.id);
+    final pdf = await buildInspectionPdf(i, photos: await annotatedPhotos(i, raw));
     await s.backend.uploadReport(i.id, pdf);
     Telemetry.event('report_generated', {'bytes': pdf.length});
     return pdf;
   }
 }
+
+/// Photos with their detected (or edited) damage areas burned in, for the
+/// PDF and for downloads. Photos without located findings stay as they are.
+Future<List<Uint8List>> annotatedPhotos(Inspection i, List<Uint8List> photos) async {
+  final findings = i.detection?.findings ?? const <DamageFinding>[];
+  return Future.wait([
+    for (var n = 0; n < photos.length; n++)
+      () async {
+        final here = [for (final f in findings) if (f.photoIndex == n && (f.box != null || f.outline.isNotEmpty)) f];
+        if (here.isEmpty) return photos[n];
+        try {
+          return await annotatePhoto(photos[n], here);
+        } catch (_) {
+          return photos[n]; // An undecodable photo still goes into the report as is.
+        }
+      }(),
+  ]);
+}
+

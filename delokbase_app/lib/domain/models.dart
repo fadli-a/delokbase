@@ -2,7 +2,7 @@
 /// Cloud Functions in /firebase/functions (see docs/architecture.html).
 library;
 
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Rect;
 
 /// Lifecycle of `inspections/{id}.status`, in pipeline order.
 enum InspectionStatus {
@@ -166,6 +166,8 @@ class DamageFinding {
     this.material,
     this.component,
     this.photoIndex = 0,
+    this.box,
+    this.outline = const [],
   });
 
   final DamageType type;
@@ -178,6 +180,14 @@ class DamageFinding {
   /// Which of the inspection's photos this was seen on (0-based).
   final int photoIndex;
 
+  /// Where the damage is on the photo, in normalized image coordinates
+  /// (0..1, origin top-left). Null when the model gave no location.
+  final Rect? box;
+
+  /// Damage region traced on the photo (normalized 0..1): a closed polygon
+  /// for areas, or points along the line for cracks. Empty when unknown.
+  final List<Offset> outline;
+
   Map<String, Object?> toMap() => {
     'type': type.wire,
     'severity': severity.wire,
@@ -186,6 +196,8 @@ class DamageFinding {
     'material': material?.wire,
     'component': component,
     'photoIndex': photoIndex,
+    if (box case final b?) 'box': {'left': b.left, 'top': b.top, 'right': b.right, 'bottom': b.bottom},
+    if (outline.isNotEmpty) 'outline': [for (final p in outline) {'x': p.dx, 'y': p.dy}],
   };
 
   factory DamageFinding.fromMap(Map<String, Object?> m) => DamageFinding(
@@ -196,12 +208,28 @@ class DamageFinding {
     material: m['material'] == null ? null : ObjectMaterial.fromWire(m['material'] as String?),
     component: m['component'] as String?,
     photoIndex: ((m['photoIndex'] as num?) ?? 0).toInt(),
+    box: _box(m['box']),
+    outline: [
+      for (final p in (m['outline'] as List? ?? const []))
+        if (p case {'x': final num x, 'y': final num y}) Offset(x.toDouble(), y.toDouble()),
+    ],
   );
+
+  static Rect? _box(Object? v) {
+    if (v case {'left': final num l, 'top': final num t, 'right': final num r, 'bottom': final num b}) {
+      final rect = Rect.fromLTRB(l.toDouble(), t.toDouble(), r.toDouble(), b.toDouble());
+      return rect.width > 0 && rect.height > 0 ? rect : null;
+    }
+    return null;
+  }
 }
 
 class Detection {
-  const Detection({required this.findings, required this.engine, required this.at});
+  const Detection({required this.findings, required this.engine, required this.at, this.editedAt});
   final List<DamageFinding> findings;
+
+  /// When the inspector last corrected the findings (areas, deletions).
+  final DateTime? editedAt;
 
   /// Which runtime produced it, e.g. `gemini-nano`, `gemini-cloud`.
   final String engine;
@@ -219,7 +247,11 @@ class Detection {
     ],
     engine: (m['engine'] as String?) ?? 'unknown',
     at: DateTime.tryParse('${m['at']}') ?? DateTime.now(),
+    editedAt: m['editedAt'] == null ? null : DateTime.tryParse('${m['editedAt']}'),
   );
+
+  Detection withFindings(List<DamageFinding> next, {DateTime? editedAt}) =>
+      Detection(findings: next, engine: engine, at: at, editedAt: editedAt ?? DateTime.now());
 }
 
 /// One retrieved passage from the local repair-guidance corpus.

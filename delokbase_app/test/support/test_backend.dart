@@ -176,6 +176,17 @@ class TestBackend implements InspectionBackend {
   }
 
   @override
+  Future<void> reviseFindings(String inspectionId, List<DamageFinding> findings) async {
+    await _wait();
+    final i = _get(inspectionId);
+    if (i.status != InspectionStatus.reviewReady || i.detection == null) {
+      throw StateError('Findings are only editable during review.');
+    }
+    if (findings.any((f) => f.photoIndex >= i.photoCount)) throw ArgumentError('Finding refers to a missing photo.');
+    _put(i.copyWith(detection: i.detection!.withFindings(findings)));
+  }
+
+  @override
   Future<void> saveGuidance(String inspectionId, RepairGuidance guidance) async {
     _put(_get(inspectionId).copyWith(guidance: guidance));
   }

@@ -65,6 +65,10 @@ abstract interface class InspectionBackend {
   /// 05 · Stores findings and moves the inspection to `review_ready`.
   Future<void> completeDetection(String inspectionId, DetectionLease lease, Detection detection);
 
+  /// 07 · The inspector's corrections to the findings (moved or redrawn
+  /// areas, removed false positives). Only during review.
+  Future<void> reviseFindings(String inspectionId, List<DamageFinding> findings);
+
   /// 06 · Persists the guidance shown to the inspector.
   Future<void> saveGuidance(String inspectionId, RepairGuidance guidance);
 

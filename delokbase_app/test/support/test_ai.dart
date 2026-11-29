@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' show Offset, Rect;
 
 import 'package:delokbase_app/domain/models.dart';
 import 'package:delokbase_app/domain/services.dart';
@@ -11,7 +12,7 @@ class TestAi implements AiEngine {
   @override
   Future<bool> get supportsImage async => true;
   @override
-  Future<List<DamageFinding>> detectDamage(Uint8List image) async => const [
+  Future<List<DamageFinding>> detectDamage(Uint8List image) async => [
     DamageFinding(
       type: DamageType.crack,
       severity: Severity.moderate,
@@ -19,6 +20,8 @@ class TestAi implements AiEngine {
       material: ObjectMaterial.concrete,
       description: 'Test finding',
       confidence: .8,
+      box: Rect.fromLTRB(.1, .2, .6, .7),
+      outline: [Offset(.1, .2), Offset(.4, .5), Offset(.6, .7)],
     ),
   ];
   @override

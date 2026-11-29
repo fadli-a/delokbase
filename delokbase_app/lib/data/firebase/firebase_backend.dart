@@ -144,6 +144,12 @@ class FirebaseBackend implements InspectionBackend {
   );
 
   @override
+  Future<void> reviseFindings(String inspectionId, List<DamageFinding> findings) => _call('reviseFindings', {
+    'inspectionId': inspectionId,
+    'findings': [for (final f in findings) f.toMap()],
+  });
+
+  @override
   Future<void> saveGuidance(String inspectionId, RepairGuidance guidance) =>
       _call('saveGuidance', {'inspectionId': inspectionId, 'guidance': guidance.toMap()});
 

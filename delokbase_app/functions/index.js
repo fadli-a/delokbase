@@ -127,6 +127,21 @@ exports.completeDetection = owned(schema.finish, async (tx, ref, i, {leaseId, de
   return {};
 });
 
+// The inspector corrects the AI's findings during review: moves or redraws
+// damage areas and removes false positives. The engine stays recorded; the
+// edit is marked so the report can say the areas were reviewed.
+exports.reviseFindings = owned(schema.revise, async (tx, ref, i, {findings}) => {
+  if (i.status !== 'review_ready' || !i.detection) {
+    throw new HttpsError('failed-precondition', 'Findings are only editable during review.');
+  }
+  if (findings.some(f => f.photoIndex >= i.photoCount)) {
+    throw new HttpsError('invalid-argument', 'Finding refers to a missing photo.');
+  }
+  if (isDeepStrictEqual(findings, i.detection.findings)) return {};
+  tx.update(ref, {'detection.findings': findings, 'detection.editedAt': new Date().toISOString()});
+  return {};
+});
+
 exports.saveGuidance = owned(schema.guidance, async (tx, ref, i, {guidance}) => {
   if (isDeepStrictEqual(i.guidance, guidance)) return {};
   if (i.status !== 'review_ready') throw new HttpsError('failed-precondition', 'Guidance is only editable during review.');
