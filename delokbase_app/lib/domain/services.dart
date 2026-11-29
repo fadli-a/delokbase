@@ -145,6 +145,11 @@ abstract interface class AiEngine {
   /// Answers [question] about one inspection report, using only [report]
   /// (plain text built by `reportContext`) and the earlier [history].
   Future<String> chat({required String report, required List<ChatTurn> history, required String question});
+
+  /// Up to [count] short questions to offer after the last answer in
+  /// [history]: answerable from [report] and not already asked. Throws
+  /// FormatException when the reply holds no usable question.
+  Future<List<String>> suggestQuestions({required String report, required List<ChatTurn> history, int count = 3});
 }
 
 /// 06 · Local retrieval over the bundled repair-guidance corpus.

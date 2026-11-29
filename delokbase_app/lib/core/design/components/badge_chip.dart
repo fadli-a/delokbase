@@ -59,11 +59,15 @@ class DsBadge extends StatelessWidget {
 
 /// `.chip`: static feature item (with a check) or selectable filter.
 class DsChip extends StatelessWidget {
-  const DsChip(this.label, {super.key, this.selected, this.onTap, this.checked = false});
+  const DsChip(this.label, {super.key, this.selected, this.onTap, this.checked = false, this.wrap = false});
   final String label;
   final bool? selected;
   final VoidCallback? onTap;
   final bool checked;
+
+  /// Lets a long label run onto more lines (the chip grows taller) instead of
+  /// ending in an ellipsis. For sentences such as suggested questions.
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) {
@@ -71,20 +75,33 @@ class DsChip extends StatelessWidget {
     final on = selected ?? false;
     final chip = AnimatedContainer(
       duration: DsMotion.base,
-      height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: DsSpace.s3),
-      decoration: BoxDecoration(color: on ? c.primary : c.surface, borderRadius: BorderRadius.circular(DsRadius.pill)),
+      height: wrap ? null : 34,
+      constraints: wrap ? const BoxConstraints(minHeight: 34) : null,
+      padding: wrap
+          ? const EdgeInsets.symmetric(horizontal: DsSpace.s3, vertical: DsSpace.s2)
+          : const EdgeInsets.symmetric(horizontal: DsSpace.s3),
+      decoration: BoxDecoration(
+        color: on ? c.primary : c.surface,
+        // A two-line pill would read as a capsule; wrapped chips round less.
+        borderRadius: BorderRadius.circular(wrap ? DsRadius.lg : DsRadius.pill),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (checked) ...[DsIcon.sm(DsIcons.check, color: c.success), const SizedBox(width: 6)],
-          Text(
-            label,
-            style: DsText.body.copyWith(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: on ? c.onPrimary : c.text,
-              height: 1,
+          // Shrinks with an ellipsis rather than overflowing a narrow parent
+          // (a long suggested question in the chat window).
+          Flexible(
+            child: Text(
+              label,
+              maxLines: wrap ? null : 1,
+              overflow: wrap ? TextOverflow.visible : TextOverflow.ellipsis,
+              style: DsText.body.copyWith(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: on ? c.onPrimary : c.text,
+                height: wrap ? 1.3 : 1,
+              ),
             ),
           ),
         ],

@@ -18,6 +18,7 @@ import 'package:delokbase_app/features/inspection/edit_damage_screen.dart';
 import 'package:delokbase_app/features/inspection/inspection_screen.dart';
 import 'package:delokbase_app/features/inspection/photo_crop.dart';
 import 'package:delokbase_app/features/inspection/pipeline.dart';
+import 'package:delokbase_app/features/inspection/report_chat.dart';
 import 'package:delokbase_app/features/review/approve_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -279,6 +280,41 @@ void main() {
     await tester.tap(find.text('How much will the repair cost?'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('No approved estimate yet.'), findsOneWidget);
+
+    // The model suggests what to ask next, fresh after every answer.
+    expect(find.text('Ask next'), findsOneWidget);
+    expect(find.text('Follow-up 1 after 2 turns?'), findsOneWidget);
+    await tester.tap(find.text('Follow-up 1 after 2 turns?'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Follow-up 1 after 2 turns?'), findsOneWidget); // now a sent bubble
+    expect(find.text('Follow-up 2 after 2 turns?'), findsNothing); // the old round is gone
+    expect(find.text('Follow-up 1 after 4 turns?'), findsOneWidget);
+
+    // If the model cannot suggest, the report's own questions fill in.
+    (s.ai as TestAi).failSuggestions = true;
+    await tester.ensureVisible(find.text('Follow-up 2 after 4 turns?'));
+    await tester.tap(find.text('Follow-up 2 after 4 turns?'));
+    await tester.pump(const Duration(seconds: 1));
+    // Let the scroll to the newest chips finish.
+    for (var k = 0; k < 5; k++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('What damage was found?'), findsOneWidget);
+
+    // A model that never answers: the placeholders give way to the fallback.
+    final ai = s.ai as TestAi
+      ..failSuggestions = false
+      ..hangSuggestions = true;
+    await tester.ensureVisible(find.text('What damage was found?'));
+    await tester.tap(find.text('What damage was found?'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('What should be fixed first?'), findsNothing); // still waiting
+    await tester.pump(followUpTimeout);
+    for (var k = 0; k < 5; k++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('What should be fixed first?'), findsOneWidget);
+    ai.hangSuggestions = false;
 
     await tester.enterText(find.byType(TextField).last, 'Who inspected it?');
     await tester.testTextInput.receiveAction(TextInputAction.send);

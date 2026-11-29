@@ -38,6 +38,16 @@ abstract class LocalPromptEngine implements AiEngine {
   );
 
   @override
+  Future<List<String>> suggestQuestions({
+    required String report,
+    required List<ChatTurn> history,
+    int count = 3,
+  }) async => AiPrompts.parseQuestions(
+    await generate(AiPrompts.followUpPrompt(report, history, count)),
+    max: count,
+  );
+
+  @override
   Future<String> writeGuidance({
     required DamageType type,
     required String component,

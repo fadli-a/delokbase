@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' show Offset, Rect;
 
@@ -74,6 +75,24 @@ class TestAi implements AiEngine {
     required Severity severity,
     required List<GuidanceExcerpt> excerpts,
   }) async => excerpts.first.text;
+  /// Makes [suggestQuestions] fail, to exercise the fallback questions.
+  bool failSuggestions = false;
+
+  /// Makes [suggestQuestions] never answer, to exercise the timeout.
+  bool hangSuggestions = false;
+
+  /// Fresh questions each round, so tests can tell rounds apart.
+  @override
+  Future<List<String>> suggestQuestions({
+    required String report,
+    required List<ChatTurn> history,
+    int count = 3,
+  }) async {
+    if (failSuggestions) throw const FormatException('No follow-up questions in the reply.');
+    if (hangSuggestions) return Completer<List<String>>().future;
+    return [for (var k = 1; k <= count; k++) 'Follow-up $k after ${history.length} turns?'];
+  }
+
   @override
   Future<String> chat({required String report, required List<ChatTurn> history, required String question}) async {
     return question.startsWith('Who')

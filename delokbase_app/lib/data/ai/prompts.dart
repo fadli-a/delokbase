@@ -371,6 +371,75 @@ REPORT
 $report
 ''';
 
+  /// Next questions for the report chat (see AiEngine.suggestQuestions).
+  static String followUpPrompt(String report, List<ChatTurn> history, int count) {
+    final b = StringBuffer()
+      ..writeln('''
+You suggest what to ask next about ONE inspection report, shown below.
+Write $count follow-up questions the user could ask after the last answer.
+Each is ONE short question of at most 6 words ending with "?", with no answer,
+no bullet or number, and no explanation. Each must be answerable from the
+report, must not repeat or rephrase a question already asked, and together they
+should cover different topics (findings, priority, repair, prevention, cost,
+details), the first one building on the last answer. Use the language of the
+conversation. Reply with a JSON array of strings only, for example:
+["Which damage is most urgent?", "How can rust be prevented?"]
+
+REPORT
+$report
+
+CONVERSATION''');
+    for (final t in history) {
+      b.writeln('${t.fromUser ? 'User' : 'Assistant'}: ${t.text}');
+    }
+    return b.toString();
+  }
+
+  static final Map<String, Object?> questionsSchema = {
+    'type': 'array',
+    'items': {'type': 'string'},
+  };
+
+  /// Longest follow-up question shown, so a chip fits on one or two lines.
+  static const maxQuestionLength = 48;
+
+  /// Tolerates code fences and prose around the JSON array. Each item is cut
+  /// to its question (no bullet, number or trailing answer); items still too
+  /// long, blank or duplicated (ignoring case) are dropped. Throws
+  /// FormatException when nothing usable is left.
+  static List<String> parseQuestions(String raw, {int max = 3}) {
+    Object? decoded;
+    final start = raw.indexOf('['), end = raw.lastIndexOf(']');
+    if (start >= 0 && end > start) {
+      try {
+        decoded = jsonDecode(raw.substring(start, end + 1));
+      } on FormatException {
+        decoded = null;
+      }
+    }
+    final seen = <String>{};
+    final out = <String>[];
+    if (decoded is List) {
+      for (final item in decoded) {
+        if (item is! String) continue;
+        final q = _cleanQuestion(item);
+        if (q != null && seen.add(q.toLowerCase())) out.add(q);
+      }
+    }
+    if (out.isEmpty) throw const FormatException('No follow-up questions in the reply.');
+    return out.take(max).toList();
+  }
+
+  /// "- 2. Is rust spreading? Yes, the report…" → "Is rust spreading?"
+  static String? _cleanQuestion(String raw) {
+    var q = raw.trim().replaceFirst(RegExp(r'^([-*•·]|\d+[.)])\s*'), '').trim();
+    final mark = q.indexOf('?');
+    if (mark >= 0) q = q.substring(0, mark + 1);
+    q = q.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (q.length < 4 || q.length > maxQuestionLength || q.endsWith('...') || q.endsWith('…')) return null;
+    return q;
+  }
+
   /// Earlier turns plus the new question, for runtimes that take one prompt.
   static String chatTranscript(List<ChatTurn> history, String question) {
     final b = StringBuffer();

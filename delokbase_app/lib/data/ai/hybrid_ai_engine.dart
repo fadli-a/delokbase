@@ -89,6 +89,20 @@ class HybridAiEngine implements AiEngine {
     (e) => e.chat(report: report, history: history, question: question),
   );
 
+  /// Always the cloud model: it is held to a JSON schema, while on-device
+  /// models answer the questions instead of listing them, and the native
+  /// session has no timeout (the chips would wait forever).
+  @override
+  Future<List<String>> suggestQuestions({
+    required String report,
+    required List<ChatTurn> history,
+    int count = 3,
+  }) async {
+    final r = await cloud.suggestQuestions(report: report, history: history, count: count);
+    _last = cloud.id;
+    return r;
+  }
+
   @override
   Future<String> writeGuidance({
     required DamageType type,

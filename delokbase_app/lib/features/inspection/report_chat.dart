@@ -23,10 +23,49 @@ class ReportChat extends StatefulWidget {
   State<ReportChat> createState() => _ReportChatState();
 }
 
+/// Fallback when the model cannot suggest questions: up to [max] of the
+/// ones this report can answer (cost only once there is an estimate, repair
+/// steps only once there is a plan), minus anything already asked.
+List<String> followUpQuestions(Inspection inspection, List<ChatTurn> turns, {int max = 3}) {
+  final asked = _asked(turns);
+  final hasFindings = inspection.detection?.findings.isNotEmpty ?? false;
+  final pool = [
+    if (hasFindings) 'What damage was found?',
+    if (hasFindings) 'What should be fixed first?',
+    if (inspection.plan != null) 'How do I repair the most severe damage?',
+    if (inspection.plan != null) 'How can this damage be prevented?',
+    if (hasFindings) 'Which damage can be monitored for now?',
+    if (inspection.estimate != null) 'How much will the repair cost?',
+    if (inspection.estimate != null) 'What makes up the cost estimate?',
+    if (inspection.estimate == null) 'What is needed before the cost estimate?',
+    'Who inspected it, and when?',
+  ];
+  return [
+    for (final q in pool)
+      if (!asked.contains(q.toLowerCase())) q,
+  ].take(max).toList();
+}
+
+/// How long the "Ask next" placeholders wait for the model.
+const followUpTimeout = Duration(seconds: 15);
+
+Set<String> _asked(List<ChatTurn> turns) => {
+  for (final t in turns)
+    if (t.fromUser) t.text.trim().toLowerCase(),
+};
+
 class _ReportChatState extends State<ReportChat> {
   bool _open = false;
   bool _busy = false;
   final List<ChatTurn> _turns = [];
+
+  /// Next questions under the latest answer, written by the model after each
+  /// answer so they never run out.
+  List<String> _followUps = const [];
+  bool _suggesting = false;
+
+  /// Bumped per question, so suggestions for an older answer are dropped.
+  int _round = 0;
   final _input = TextEditingController();
   final _scroll = ScrollController();
   final _focus = FocusNode();
@@ -62,16 +101,21 @@ class _ReportChatState extends State<ReportChat> {
     if (question.isEmpty || _busy) return;
     final ai = ServicesScope.of(context).ai;
     final history = List<ChatTurn>.of(_turns);
+    _round++;
     setState(() {
       _turns.add(ChatTurn(fromUser: true, text: question));
       _busy = true;
+      _followUps = const [];
+      _suggesting = false;
       _input.clear();
     });
     _toBottom();
     String answer;
+    var answered = false;
     try {
       answer = await ai.chat(report: reportContext(widget.inspection), history: history, question: question);
       Telemetry.event('report_chat', {'runtime': ai.id});
+      answered = true;
     } catch (e, stack) {
       // Keep the cause (App Check, quota, network) visible to us, not the user.
       debugPrint('Report chat failed on ${ai.id}: $e');
@@ -82,6 +126,35 @@ class _ReportChatState extends State<ReportChat> {
     setState(() {
       _turns.add(ChatTurn(fromUser: false, text: answer));
       _busy = false;
+    });
+    _toBottom();
+    // After a failed answer, retrying the same question is the next step.
+    if (answered) await _suggest(ai);
+  }
+
+  Future<void> _suggest(AiEngine ai) async {
+    final round = _round;
+    final turns = List<ChatTurn>.of(_turns);
+    setState(() => _suggesting = true);
+    var next = const <String>[];
+    try {
+      // Placeholders never wait longer than this; the fallback takes over.
+      next = await ai
+          .suggestQuestions(report: reportContext(widget.inspection), history: turns)
+          .timeout(followUpTimeout);
+    } catch (e, stack) {
+      debugPrint('Follow-up questions failed on ${ai.id}: $e');
+      Telemetry.recordError(e, stack, reason: 'report chat follow-ups');
+    }
+    if (!mounted || round != _round) return;
+    final asked = _asked(turns);
+    final fresh = [
+      for (final q in next)
+        if (!asked.contains(q.trim().toLowerCase())) q,
+    ];
+    setState(() {
+      _suggesting = false;
+      _followUps = fresh.isNotEmpty ? fresh : followUpQuestions(widget.inspection, turns);
     });
     _toBottom();
   }
@@ -157,6 +230,8 @@ class _ReportChatState extends State<ReportChat> {
                         focus: _focus,
                         scroll: _scroll,
                         suggestions: _suggestions,
+                        followUps: _followUps,
+                        suggesting: _suggesting,
                         title: widget.inspection.objectName,
                         onSend: _send,
                         onClose: _toggle,
@@ -229,6 +304,8 @@ class _Window extends StatelessWidget {
     required this.focus,
     required this.scroll,
     required this.suggestions,
+    required this.followUps,
+    required this.suggesting,
     required this.title,
     required this.onSend,
     required this.onClose,
@@ -246,6 +323,12 @@ class _Window extends StatelessWidget {
   final FocusNode focus;
   final ScrollController scroll;
   final List<String> suggestions;
+
+  /// Next questions, shown under the latest answer.
+  final List<String> followUps;
+
+  /// The model is still writing [followUps].
+  final bool suggesting;
   final String title;
   final Future<void> Function([String?]) onSend;
   final VoidCallback onClose;
@@ -254,6 +337,7 @@ class _Window extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.ds;
     final engine = engineLabel(ServicesScope.of(context).ai.id);
+    final showFollowUps = !busy && turns.isNotEmpty && !turns.last.fromUser && (suggesting || followUps.isNotEmpty);
     final radius = sheet
         ? const BorderRadius.vertical(top: Radius.circular(DsRadius.xl))
         : BorderRadius.circular(DsRadius.xl);
@@ -313,8 +397,12 @@ class _Window extends StatelessWidget {
                   : ListView.builder(
                       controller: scroll,
                       padding: const EdgeInsets.all(DsSpace.s4),
-                      itemCount: turns.length + (busy ? 1 : 0),
-                      itemBuilder: (_, i) => i == turns.length ? const _Typing() : _Bubble(turn: turns[i]),
+                      itemCount: turns.length + (busy || showFollowUps ? 1 : 0),
+                      itemBuilder: (_, i) => i < turns.length
+                          ? _Bubble(turn: turns[i])
+                          : busy
+                          ? const _Typing()
+                          : _FollowUps(questions: followUps, loading: suggesting, onPick: onSend),
                     ),
             ),
             // Composer.
@@ -416,11 +504,51 @@ class _Welcome extends StatelessWidget {
           alignment: WrapAlignment.center,
           spacing: DsSpace.s2,
           runSpacing: DsSpace.s2,
-          children: [for (final s in suggestions) DsChip(s, selected: false, onTap: () => onPick(s))],
+          children: [for (final s in suggestions) DsChip(s, selected: false, wrap: true, onTap: () => onPick(s))],
         ),
         const SizedBox(height: DsSpace.s5),
         Center(child: DsBadge(engine)),
       ],
+    );
+  }
+}
+
+/// "Ask next" chips under the latest answer, aligned with the assistant's
+/// bubbles.
+class _FollowUps extends StatelessWidget {
+  const _FollowUps({required this.questions, required this.loading, required this.onPick});
+  final List<String> questions;
+
+  /// Placeholder pills while the model writes the questions.
+  final bool loading;
+  final Future<void> Function([String?]) onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ds;
+    return Padding(
+      // Avatar (28) + its gap, so the chips line up with the answer text.
+      padding: const EdgeInsets.only(left: 28 + DsSpace.s2, top: DsSpace.s1),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Ask next',
+            style: DsText.small.copyWith(color: c.textSubtle, fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: DsSpace.s2),
+          Wrap(
+            spacing: DsSpace.s2,
+            runSpacing: DsSpace.s2,
+            children: loading
+                ? [
+                    for (final w in const [150.0, 190.0, 120.0])
+                      DsSkeleton(width: w, height: 34, radius: DsRadius.pill),
+                  ]
+                : [for (final q in questions) DsChip(q, selected: false, wrap: true, onTap: () => onPick(q))],
+          ),
+        ],
+      ),
     );
   }
 }

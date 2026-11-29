@@ -172,6 +172,28 @@ class GeminiCloudEngine implements AiEngine {
     return text.trim();
   }
 
+  late final _questions = _ai.generativeModel(
+    model: _modelName,
+    generationConfig: GenerationConfig(
+      temperature: 0.5,
+      maxOutputTokens: 300,
+      responseMimeType: 'application/json',
+      responseJsonSchema: AiPrompts.questionsSchema,
+    ),
+  );
+
+  @override
+  Future<List<String>> suggestQuestions({
+    required String report,
+    required List<ChatTurn> history,
+    int count = 3,
+  }) async {
+    final res = await _questions.generateContent([
+      Content.text(AiPrompts.followUpPrompt(report, history, count)),
+    ]);
+    return AiPrompts.parseQuestions(res.text ?? '', max: count);
+  }
+
   @override
   Future<String> writeGuidance({
     required DamageType type,
