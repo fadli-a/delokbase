@@ -58,7 +58,7 @@ class _DelokAppState extends State<DelokApp> {
       child: ValueListenableBuilder(
         valueListenable: themeMode,
         builder: (context, mode, _) => MaterialApp(
-          title: 'DelokBase',
+          title: 'Delokbase',
           debugShowCheckedModeBanner: false,
           navigatorKey: _navigator,
           navigatorObservers: Telemetry.observers,

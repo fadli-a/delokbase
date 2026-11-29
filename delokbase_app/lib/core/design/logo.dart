@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'theme.dart';
 import 'tokens.dart';
 
-/// The DelokBase mark, from the brand artwork in
+/// The Delokbase mark, from the brand artwork in
 /// assets/images/delokbase-logo.png (transparent background).
 class DsLogoMark extends StatelessWidget {
   const DsLogoMark({super.key, this.size = 24});
@@ -21,14 +21,14 @@ class DsLogoMark extends StatelessWidget {
       height: size,
       cacheWidth: px,
       filterQuality: FilterQuality.medium,
-      semanticLabel: 'DelokBase',
+      semanticLabel: 'Delokbase',
     );
   }
 }
 
 /// Mark + wordmark (brandkit `.logo`).
 class DsLogo extends StatelessWidget {
-  const DsLogo({super.key, this.label = 'DelokBase', this.size = 28});
+  const DsLogo({super.key, this.label = 'Delokbase', this.size = 28});
   final String label;
   final double size;
 

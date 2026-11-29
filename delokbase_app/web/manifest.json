@@ -1,6 +1,6 @@
 {
     "name": "Delokbase",
-    "short_name": "DelokBase",
+    "short_name": "Delokbase",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",

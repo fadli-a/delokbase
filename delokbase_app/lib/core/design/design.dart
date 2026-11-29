@@ -1,4 +1,4 @@
-/// DelokBase design system, built from docs/brandkit.html.
+/// Delokbase design system, built from docs/brandkit.html.
 library;
 
 export 'components/badge_chip.dart';

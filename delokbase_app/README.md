@@ -1,4 +1,4 @@
-# DelokBase app
+# Delokbase app
 
 Visual inspection for any object or material (buildings, structures, equipment, pipes, tanks): photo → AI damage
 detection → repair guidance → review and measure → cost estimate → PDF report. Built with Flutter and Firebase for

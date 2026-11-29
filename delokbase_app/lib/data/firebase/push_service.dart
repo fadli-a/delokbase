@@ -23,7 +23,7 @@ class InspectionPush {
     if (id is! String || id.isEmpty) return null;
     return InspectionPush(
       inspectionId: id,
-      title: m.notification?.title ?? 'DelokBase',
+      title: m.notification?.title ?? 'Delokbase',
       body: m.notification?.body ?? '',
     );
   }

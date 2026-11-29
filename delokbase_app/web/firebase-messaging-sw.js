@@ -1,4 +1,4 @@
-// Shows DelokBase push notifications while the web app is closed or in the
+// Shows Delokbase push notifications while the web app is closed or in the
 // background. Foreground messages are handled by the app (a toast).
 // Keep the SDK version in step with firebase_core_web's JS SDK.
 importScripts('https://www.gstatic.com/firebasejs/13.3.0/firebase-app-compat.js');

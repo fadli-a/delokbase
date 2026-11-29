@@ -40,7 +40,7 @@ class _RootState extends State<_Root> {
         return _Shell(
           child: boot.hasError
               ? _Failure(onRetry: () => setState(() => _ready = _boot()))
-              : const _Loading(label: 'Connecting to DelokBase'),
+              : const _Loading(label: 'Connecting to Delokbase'),
         );
       }
       return StreamBuilder<User?>(
@@ -97,7 +97,7 @@ class _Shell extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: themeMode,
     builder: (context, mode, _) => MaterialApp(
-      title: 'DelokBase',
+      title: 'Delokbase',
       debugShowCheckedModeBanner: false,
       navigatorObservers: Telemetry.observers,
       theme: DsTheme.light(),
@@ -149,7 +149,7 @@ class _Failure extends StatelessWidget {
                 DsIcon(DsIcons.alert, color: c.danger, size: 32),
                 const SizedBox(height: DsSpace.s4),
                 Text(
-                  'Could not connect to DelokBase',
+                  'Could not connect to Delokbase',
                   textAlign: TextAlign.center,
                   style: DsText.h3.copyWith(color: c.textStrong),
                 ),

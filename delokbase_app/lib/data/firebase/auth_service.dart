@@ -102,7 +102,7 @@ class AuthService {
     'popup-blocked' => 'The browser blocked the Google window. Allow pop-ups and try again.',
     'account-exists-with-different-credential' =>
       'This email already signs in another way. Use email and password, then try Google again.',
-    'operation-not-allowed' => 'This sign-in method is not enabled for DelokBase yet.',
+    'operation-not-allowed' => 'This sign-in method is not enabled for Delokbase yet.',
     _ => 'Sign-in failed ($code). Please try again.',
   };
 }
