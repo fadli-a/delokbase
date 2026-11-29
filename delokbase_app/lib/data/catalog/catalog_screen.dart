@@ -500,6 +500,7 @@ class _ReferencesTabState extends State<_ReferencesTab> {
           decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(DsRadius.md)),
           child: TextField(
             controller: _passage,
+            onTapOutside: dsDismissKeyboard,
             minLines: 4,
             maxLines: 10,
             maxLength: 8000,

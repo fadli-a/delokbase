@@ -72,7 +72,10 @@ class _ReportChatState extends State<ReportChat> {
     try {
       answer = await ai.chat(report: reportContext(widget.inspection), history: history, question: question);
       Telemetry.event('report_chat', {'runtime': ai.id});
-    } catch (_) {
+    } catch (e, stack) {
+      // Keep the cause (App Check, quota, network) visible to us, not the user.
+      debugPrint('Report chat failed on ${ai.id}: $e');
+      Telemetry.recordError(e, stack, reason: 'report chat');
       answer = "Sorry, I couldn't get an answer right now. Please try again.";
     }
     if (!mounted) return;
@@ -320,41 +323,46 @@ class _Window extends StatelessWidget {
               decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: c.line)),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: DsSpace.s4),
-                      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(DsRadius.pill)),
-                      alignment: Alignment.centerLeft,
-                      child: TextField(
-                        controller: input,
-                        focusNode: focus,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => onSend(),
-                        style: DsText.body.copyWith(color: c.textStrong),
-                        cursorColor: c.textStrong,
-                        decoration: InputDecoration(
-                          isCollapsed: true,
-                          border: InputBorder.none,
-                          hintText: 'Ask about this report',
-                          hintStyle: DsText.body.copyWith(color: c.textSubtle),
+              // One tap region with the field: tapping Send keeps the keyboard
+              // up for the next question; a tap on the messages closes it.
+              child: TextFieldTapRegion(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: DsSpace.s4),
+                        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(DsRadius.pill)),
+                        alignment: Alignment.centerLeft,
+                        child: TextField(
+                          controller: input,
+                          focusNode: focus,
+                          onTapOutside: dsDismissKeyboard,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => onSend(),
+                          style: DsText.body.copyWith(color: c.textStrong),
+                          cursorColor: c.textStrong,
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            border: InputBorder.none,
+                            hintText: 'Ask about this report',
+                            hintStyle: DsText.body.copyWith(color: c.textSubtle),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: DsSpace.s2),
-                  ListenableBuilder(
-                    listenable: input,
-                    builder: (_, _) => DsIconButton(
-                      icon: DsIcons.send,
-                      tooltip: 'Send',
-                      variant: DsButtonVariant.primary,
-                      onPressed: busy || input.text.trim().isEmpty ? null : () => onSend(),
+                    const SizedBox(width: DsSpace.s2),
+                    ListenableBuilder(
+                      listenable: input,
+                      builder: (_, _) => DsIconButton(
+                        icon: DsIcons.send,
+                        tooltip: 'Send',
+                        variant: DsButtonVariant.primary,
+                        onPressed: busy || input.text.trim().isEmpty ? null : () => onSend(),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],

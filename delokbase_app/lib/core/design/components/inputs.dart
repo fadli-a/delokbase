@@ -5,6 +5,11 @@ import '../icons.dart';
 import '../theme.dart';
 import '../tokens.dart';
 
+/// `TextField.onTapOutside` for every field: a tap elsewhere closes the
+/// keyboard. Flutter leaves focus alone on touch, and the iOS number pad has
+/// no Done key, so the keyboard would otherwise stay up.
+void dsDismissKeyboard(PointerDownEvent _) => FocusManager.instance.primaryFocus?.unfocus();
+
 /// `.field` + `.input`: surface-filled field that turns into a strong outline
 /// when focused, and red when [error] is set.
 class DsTextField extends StatefulWidget {
@@ -100,6 +105,7 @@ class _DsTextFieldState extends State<DsTextField> {
                 child: TextField(
                   controller: widget.controller,
                   focusNode: _focus,
+                  onTapOutside: dsDismissKeyboard,
                   keyboardType: widget.keyboardType,
                   inputFormatters: widget.inputFormatters,
                   onChanged: widget.onChanged,

@@ -623,6 +623,7 @@ class _PriceField extends StatelessWidget {
             child: TextField(
               key: fieldKey,
               controller: controller,
+              onTapOutside: dsDismissKeyboard,
               textAlign: TextAlign.right,
               keyboardType: AmountInputFormatter.keyboard(decimals),
               inputFormatters: [AmountInputFormatter(decimals: decimals)],
