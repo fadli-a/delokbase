@@ -1,9 +1,11 @@
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import '../../core/design/logo.dart';
 import '../../core/util/format.dart';
 import '../../domain/models.dart';
 
@@ -20,6 +22,14 @@ Future<Uint8List> buildInspectionPdf(Inspection i, {List<Uint8List> photos = con
   } catch (_) {
     // Offline: built-in Helvetica. Keep text to Latin-1 below.
     theme = pw.ThemeData.base();
+  }
+
+  pw.MemoryImage? logo;
+  try {
+    final data = await rootBundle.load(DsLogoMark.asset);
+    logo = pw.MemoryImage(data.buffer.asUint8List());
+  } catch (_) {
+    // Tests without asset bundle fall back to the accent mark below.
   }
 
   const ink = PdfColor.fromInt(0xFF121212);
@@ -66,11 +76,14 @@ Future<Uint8List> buildInspectionPdf(Inspection i, {List<Uint8List> photos = con
       margin: const pw.EdgeInsets.all(40),
       header: (ctx) => pw.Row(
         children: [
-          pw.Container(
-            width: 14,
-            height: 14,
-            decoration: pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(4)),
-          ),
+          if (logo != null)
+            pw.Image(logo, width: 16, height: 16)
+          else
+            pw.Container(
+              width: 14,
+              height: 14,
+              decoration: pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(4)),
+            ),
           pw.SizedBox(width: 6),
           pw.Text(
             'Delokbase',

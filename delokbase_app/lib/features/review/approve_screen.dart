@@ -172,6 +172,10 @@ class _ApproveScreenState extends State<ApproveScreen> {
 
   List<_Draft> get _included => _drafts.where((d) => d.include).toList();
 
+  /// Every damage on [photo] is either excluded or has a valid rate and quantity.
+  bool _photoReady(int photo) =>
+      _drafts.where((d) => d.finding.photoIndex == photo).every((d) => _problem(d) == null);
+
   bool get _ready => _included.isNotEmpty && _included.every((d) => _problem(d) == null);
 
   Review _review() => Review(
@@ -242,6 +246,7 @@ class _ApproveScreenState extends State<ApproveScreen> {
                             if (_mPerPx(n) != null) 'scaled',
                           ].join(' · '),
                           selected: n == _photo,
+                          checked: _photoReady(n),
                           onTap: () => setState(() => _photo = n),
                         ),
                     ],
