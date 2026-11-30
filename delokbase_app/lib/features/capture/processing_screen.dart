@@ -176,8 +176,8 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
         );
       }
     } on RateLimitedException catch (e) {
-      _fail('Inspection limit reached.');
-      _countdown(e.retryAfter);
+      _fail(e.message ?? 'Inspection limit reached.');
+      if (e.retryAfter > Duration.zero) _countdown(e.retryAfter);
     } catch (e) {
       _fail('$e');
     }

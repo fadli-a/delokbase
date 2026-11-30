@@ -23,7 +23,7 @@ const start = z.object({
   requestId: id,
   objectName: text(300),
   location: z.string().trim().max(500),
-  photoCount: z.int().min(1).max(10),
+  photoCount: z.int().min(1).max(5),
   currency,
   inspectorName: z.string().trim().max(300).default(''),
   weather: z.enum(['sunny', 'partly_cloudy', 'cloudy', 'rainy', 'thunderstorm', 'windy', 'foggy']).nullish(),
@@ -91,4 +91,5 @@ const rateCard = z.object({
   severityFactor: z.record(z.enum(severities), z.number().positive().max(100)),
   fees: z.object({mobilization: z.number().min(0).max(1e12), taxPct: probability, overheadPct: probability, taxLabel: text(100).default('VAT')}),
 });
-module.exports = {inspection, lease, start, finish, revise, guidance, prepare, plan, rateCard, rateOverride, extras};
+const chatQuota = z.object({inspectionId: id.optional()}).default({});
+module.exports = {inspection, lease, start, finish, revise, guidance, prepare, plan, rateCard, rateOverride, chatQuota, extras};

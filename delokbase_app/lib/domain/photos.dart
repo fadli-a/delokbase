@@ -3,7 +3,7 @@ import 'dart:typed_data';
 /// Limits shared by the capture screen, the backends, and storage.rules.
 abstract final class PhotoRules {
   /// Photos per inspection.
-  static const maxCount = 10;
+  static const maxCount = 5;
 
   /// Bytes per photo (storage.rules allows up to 15 MB).
   static const maxBytes = 15 * 1024 * 1024;

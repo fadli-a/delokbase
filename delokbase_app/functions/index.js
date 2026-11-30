@@ -14,8 +14,12 @@ initializeApp();
 const db = getFirestore();
 const region = defineString('DELOK_FUNCTIONS_REGION', {default: 'asia-southeast2'});
 const storageRegion = defineString('DELOK_STORAGE_REGION', {default: 'asia-southeast2'});
-const windowMs = 10 * 60_000;
-const limitPerWindow = 5;
+const dayMs = 24 * 60 * 60_000;
+const dailyInspectionLimit = 3;
+const totalInspectionLimit = 5;
+const chatDailyLimit = 10;
+const judgeEmails = new Set(['judge@delokbase.app']);
+const isJudge = token => typeof token?.email === 'string' && judgeEmails.has(token.email.toLowerCase());
 const leaseMs = 15 * 60_000;
 
 function callable(input, handle) {
@@ -28,7 +32,7 @@ function callable(input, handle) {
       const issue = parsed.error.issues[0];
       throw new HttpsError('invalid-argument', `Invalid ${issue.path.join('.')}: ${issue.message}`);
     }
-    return handle(request.auth.uid, parsed.data);
+    return handle(request.auth.uid, parsed.data, request.auth.token);
   });
 }
 
@@ -41,7 +45,7 @@ function owned(input, handle) {
   }));
 }
 
-exports.beginInspection = callable(schema.start, async (uid, {requestId, ...form}) => {
+exports.beginInspection = callable(schema.start, async (uid, {requestId, ...form}, token) => {
   const id = createHash('sha256').update(JSON.stringify([uid, requestId])).digest('hex');
   const ref = db.collection('inspections').doc(id);
   const quota = db.collection('inspectionQuotas').doc(uid);
@@ -49,17 +53,51 @@ exports.beginInspection = callable(schema.start, async (uid, {requestId, ...form
     const existing = await tx.get(ref);
     if (existing.exists) return {inspectionId: id};
     const now = Date.now();
-    const starts = ((await tx.get(quota)).get('starts') || []).filter(t => t > now - windowMs);
-    if (starts.length >= limitPerWindow) {
-      throw new HttpsError('resource-exhausted', 'Inspection limit reached.', {retryAfterMs: starts[0] + windowMs - now});
+    const quotaSnap = await tx.get(quota);
+    const total = Number(quotaSnap.get('total') || 0);
+    const starts = (quotaSnap.get('starts') || []).filter(t => t > now - dayMs);
+    const maxTotal = isJudge(token) ? 50 : totalInspectionLimit;
+    const maxDaily = isJudge(token) ? 20 : dailyInspectionLimit;
+    if (total >= maxTotal) {
+      throw new HttpsError('resource-exhausted', `Project limit reached (max ${maxTotal} inspections per account).`, {
+        reason: 'total_limit',
+        limit: maxTotal,
+      });
     }
-    tx.set(quota, {starts: [...starts, now]});
+    if (starts.length >= maxDaily) {
+      throw new HttpsError('resource-exhausted', `Daily inspection limit reached (${maxDaily} per day).`, {
+        reason: 'daily_limit',
+        retryAfterMs: starts[0] + dayMs - now,
+        limit: maxDaily,
+      });
+    }
+    tx.set(quota, {starts: [...starts, now], total: total + 1}, {merge: true});
     tx.create(ref, {
       ...form, ownerUid: uid, status: 'awaiting_upload', createdAt: Timestamp.fromMillis(now),
       photoSlots: Array.from({length: form.photoCount}, (_, i) => String(i)),
       uploadedSlots: [],
     });
     return {inspectionId: id};
+  });
+});
+
+exports.consumeChatQuota = callable(schema.chatQuota, async (uid, _data, token) => {
+  const ref = db.collection('chatQuotas').doc(uid);
+  return db.runTransaction(async tx => {
+    const now = Date.now();
+    const maxDaily = isJudge(token) ? 50 : chatDailyLimit;
+    const snap = await tx.get(ref);
+    const turns = (snap.get('turns') || []).filter(t => t > now - dayMs);
+    if (turns.length >= maxDaily) {
+      throw new HttpsError('resource-exhausted', `Daily cloud chat limit reached (${maxDaily} per day).`, {
+        reason: 'chat_limit',
+        retryAfterMs: turns[0] + dayMs - now,
+        limit: maxDaily,
+        remaining: 0,
+      });
+    }
+    tx.set(ref, {turns: [...turns, now]});
+    return {remaining: maxDaily - turns.length - 1, limit: maxDaily};
   });
 });
 

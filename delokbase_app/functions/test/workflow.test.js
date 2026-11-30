@@ -14,7 +14,8 @@ const svc = require('../index');
 const {getFirestore} = require('firebase-admin/firestore');
 const db = getFirestore();
 let clients;
-const call = (name, uid, data) => svc[name].run({auth: uid ? {uid} : undefined, data});
+const call = (name, uid, data, email) =>
+  svc[name].run({auth: uid ? {uid, token: email ? {email} : {}} : undefined, data});
 const start = (owner, requestId, body = {}) => call('beginInspection', owner, {
   requestId, objectName: 'Inspection test fixture', currency: 'IDR', location: '', photoCount: 2, ...body,
 });
@@ -46,13 +47,40 @@ test('reservation deduplication, quota, and ownership', async () => {
   const user = randomUUID();
   const [a,b] = await Promise.all([start(user, 'same'), start(user, 'same')]);
   assert.deepEqual(a,b);
-  await Promise.all(Array.from({length:4}, (_,i) => start(user, 'extra' + i)));
-  await assert.rejects(start(user, 'overflow'), e => e.code === 'resource-exhausted' && e.details.retryAfterMs > 0);
+  await Promise.all(Array.from({length:2}, (_,i) => start(user, 'extra' + i)));
+  await assert.rejects(
+    start(user, 'overflow'),
+    e => e.code === 'resource-exhausted' && e.details.reason === 'daily_limit' && e.details.retryAfterMs > 0,
+  );
+  const capped = randomUUID();
+  await db.collection('inspectionQuotas').doc(capped).set({total: 5, starts: []});
+  await assert.rejects(
+    start(capped, 'over-total'),
+    e => e.code === 'resource-exhausted' && e.details.reason === 'total_limit',
+  );
+  const judge = randomUUID();
+  for (let i = 0; i < 4; i++) {
+    await call('beginInspection', judge, {
+      requestId: 'judge-' + i, objectName: 'Judge test', currency: 'IDR', location: '', photoCount: 1,
+    }, 'judge@delokbase.app');
+  }
   await assert.rejects(start(null, 'anon'), e => e.code === 'unauthenticated');
   await assert.rejects(call('claimDetection','other',a), e => e.code === 'not-found');
   await assertSucceeds(getDoc(doc(clients.authenticatedContext(user).firestore(), 'inspections', a.inspectionId)));
   await assertFails(getDoc(doc(clients.authenticatedContext('other').firestore(), 'inspections', a.inspectionId)));
   await assertFails(updateDoc(doc(clients.authenticatedContext(user).firestore(), 'inspections', a.inspectionId), {status:'reported'}));
+});
+
+test('cloud chat daily quota limits regular users', async () => {
+  const user = randomUUID();
+  for (let i = 0; i < 10; i++) {
+    const res = await call('consumeChatQuota', user, {});
+    assert.deepEqual(res, {remaining: 9 - i, limit: 10});
+  }
+  await assert.rejects(
+    call('consumeChatQuota', user, {}),
+    e => e.code === 'resource-exhausted' && e.details.reason === 'chat_limit' && e.details.retryAfterMs > 0,
+  );
 });
 
 test('photo slots, detection lease, authoritative pricing, and a private immutable PDF', async () => {

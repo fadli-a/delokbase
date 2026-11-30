@@ -114,7 +114,7 @@ class InspectionPipeline {
   }
 
   /// Most findings refined per photo, to bound latency and cost.
-  static const maxRefinePerPhoto = 8;
+  static const maxRefinePerPhoto = 4;
 
   /// 05b · Precision pass on a close-up of each finding (crop around its
   /// box). See [_refineOne] for the chain; findings it cannot improve keep

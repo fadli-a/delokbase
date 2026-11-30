@@ -24,12 +24,17 @@ class AppServices extends ChangeNotifier {
     this.auth,
     this.push,
     this._rateOverrides = const [],
-  }) : _rateCards = _byCurrency(rateCards);
+    ValueNotifier<ChatQuota?>? chatQuota,
+  }) : _rateCards = _byCurrency(rateCards),
+       chatQuota = chatQuota ?? ValueNotifier<ChatQuota?>(null);
 
   final InspectionBackend backend;
   final AiEngine ai;
   final GuidanceRetriever guidance;
   final FirestoreCatalog? catalog;
+
+  /// Latest remaining daily cloud chat quota (null until the first cloud turn).
+  final ValueNotifier<ChatQuota?> chatQuota;
 
   /// Signed-in account; null in widget tests.
   final AuthService? auth;
@@ -184,11 +189,16 @@ class AppServices extends ChangeNotifier {
   /// Services for the signed-in [uid]. Firebase is already initialized.
   static Future<AppServices> create(String uid, {required AuthService auth}) async {
     final catalog = FirestoreCatalog(FirebaseFirestore.instance, uid);
+    final backend = FirebaseBackend();
+    final chatQuota = ValueNotifier<ChatQuota?>(null);
     return AppServices(
-      backend: FirebaseBackend(),
+      backend: backend,
       ai: HybridAiEngine(
         onDevice: createOnDeviceEngine(),
         cloud: GeminiCloudEngine(),
+        beforeCloudChat: () async {
+          chatQuota.value = await backend.consumeChatQuota();
+        },
       ),
       guidance: LocalGuidanceRetriever(catalog.loadGuidance),
       rateCards: await catalog.loadRateCards(),
@@ -196,6 +206,7 @@ class AppServices extends ChangeNotifier {
       catalog: catalog,
       auth: auth,
       push: PushService.supported ? PushService() : null,
+      chatQuota: chatQuota,
     );
   }
 }

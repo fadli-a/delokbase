@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:delokbase_app/app/app.dart';
 import 'package:delokbase_app/app/services.dart';
 import 'package:delokbase_app/core/design/design.dart';
+import 'package:delokbase_app/data/ai/hybrid_ai_engine.dart';
 
 import 'support/test_ai.dart';
 import 'support/test_backend.dart';
@@ -18,7 +19,6 @@ import 'package:delokbase_app/features/inspection/edit_damage_screen.dart';
 import 'package:delokbase_app/features/inspection/inspection_screen.dart';
 import 'package:delokbase_app/features/inspection/photo_crop.dart';
 import 'package:delokbase_app/features/inspection/pipeline.dart';
-import 'package:delokbase_app/features/inspection/report_chat.dart';
 import 'package:delokbase_app/features/review/approve_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -281,45 +281,83 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('No approved estimate yet.'), findsOneWidget);
 
-    // The model suggests what to ask next, fresh after every answer.
+    // Deterministic local follow-ups appear right after each answer (no extra AI call).
     expect(find.text('Ask next'), findsOneWidget);
-    expect(find.text('Follow-up 1 after 2 turns?'), findsOneWidget);
-    await tester.tap(find.text('Follow-up 1 after 2 turns?'));
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Follow-up 1 after 2 turns?'), findsOneWidget); // now a sent bubble
-    expect(find.text('Follow-up 2 after 2 turns?'), findsNothing); // the old round is gone
-    expect(find.text('Follow-up 1 after 4 turns?'), findsOneWidget);
-
-    // If the model cannot suggest, the report's own questions fill in.
-    (s.ai as TestAi).failSuggestions = true;
-    await tester.ensureVisible(find.text('Follow-up 2 after 4 turns?'));
-    await tester.tap(find.text('Follow-up 2 after 4 turns?'));
-    await tester.pump(const Duration(seconds: 1));
-    // Let the scroll to the newest chips finish.
-    for (var k = 0; k < 5; k++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
     expect(find.text('What damage was found?'), findsOneWidget);
-
-    // A model that never answers: the placeholders give way to the fallback.
-    final ai = s.ai as TestAi
-      ..failSuggestions = false
-      ..hangSuggestions = true;
-    await tester.ensureVisible(find.text('What damage was found?'));
     await tester.tap(find.text('What damage was found?'));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('What should be fixed first?'), findsNothing); // still waiting
-    await tester.pump(followUpTimeout);
     for (var k = 0; k < 5; k++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
     expect(find.text('What should be fixed first?'), findsOneWidget);
-    ai.hangSuggestions = false;
 
     await tester.enterText(find.byType(TextField).last, 'Who inspected it?');
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('Inspector: Rina'), findsOneWidget);
+  });
+
+  testWidgets('report chat enforces 300-char limit and shows friendly cloud quota message', (tester) async {
+    tester.view.physicalSize = const Size(1000, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final cards = testCards();
+    final backend = TestBackend(rateCards: cards, chatDailyLimit: 1, latency: Duration.zero);
+    final quota = ValueNotifier<ChatQuota?>(null);
+    final s = AppServices(
+      backend: backend,
+      ai: HybridAiEngine(
+        onDevice: null,
+        cloud: TestAi(),
+        beforeCloudChat: () async {
+          quota.value = await backend.consumeChatQuota();
+        },
+      ),
+      guidance: TestGuidance(),
+      rateCards: cards,
+      chatQuota: quota,
+    );
+    late String id;
+    await tester.runAsync(() async {
+      final p = InspectionPipeline(s);
+      id = await p.beginAndUpload(
+        requestId: 'chat-quota',
+        objectName: 'Tank T-02',
+        location: 'Plant 2',
+        inspectorName: 'Rina',
+        photos: [_png1x1],
+        currency: 'IDR',
+      );
+      await p.detect(id);
+    });
+    await tester.pumpWidget(
+      ServicesScope(
+        services: s,
+        child: MaterialApp(
+          theme: DsTheme.light(),
+          home: InspectionScreen(inspectionId: id),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Ask about this report'));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // Composer truncates input to 300 characters.
+    await tester.enterText(find.byType(TextField).last, 'a' * 350);
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField).last).controller!.text.length, 300);
+
+    // First cloud turn succeeds and displays remaining quota.
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('0 of 1 cloud messages left today'), findsOneWidget);
+
+    // Second cloud turn is blocked by quota with a friendly explanation.
+    await tester.enterText(find.byType(TextField).last, 'What damage was found?');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Daily cloud chat limit reached.'), findsOneWidget);
   });
 
   Future<void> openSummary(WidgetTester tester, Size size) async {

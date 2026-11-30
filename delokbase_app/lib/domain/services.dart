@@ -6,12 +6,20 @@ import 'dart:ui' show Offset, Rect;
 
 import 'models.dart';
 
-/// 02 · `beginInspection` refused because the per-UID counter is full.
+/// 02 · `beginInspection` or `consumeChatQuota` refused because a quota is full.
 class RateLimitedException implements Exception {
-  const RateLimitedException(this.retryAfter);
+  const RateLimitedException(this.retryAfter, {this.message});
   final Duration retryAfter;
+  final String? message;
   @override
-  String toString() => 'RateLimitedException(retryAfter: $retryAfter)';
+  String toString() => message ?? 'RateLimitedException(retryAfter: $retryAfter)';
+}
+
+/// Remaining daily cloud chat allowance for the signed-in user.
+class ChatQuota {
+  const ChatQuota({required this.remaining, required this.limit});
+  final int remaining;
+  final int limit;
 }
 
 /// 05 · Another app holds the detection lease, or it expired.
@@ -86,6 +94,10 @@ abstract interface class InspectionBackend {
 
   /// Reads the privately stored, approved report.
   Future<Uint8List> loadReport(String inspectionId);
+
+  /// Consumes one cloud chat message from the user's daily quota, or throws
+  /// [RateLimitedException].
+  Future<ChatQuota> consumeChatQuota();
 }
 
 /// One message in the report chat.

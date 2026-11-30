@@ -14,10 +14,13 @@ import '../../domain/services.dart';
 /// * Flutter iOS: Gemini cloud for photos, Apple Foundation Models for text.
 /// * Gemini cloud: fallback everywhere (separate Firebase AI Logic quota).
 class HybridAiEngine implements AiEngine {
-  HybridAiEngine({required this.onDevice, required this.cloud});
+  HybridAiEngine({required this.onDevice, required this.cloud, this.beforeCloudChat});
 
   final AiEngine? onDevice;
   final AiEngine cloud;
+
+  /// Optional quota check/consumption invoked only when chat falls back to [cloud].
+  final Future<void> Function()? beforeCloudChat;
 
   /// Id of the runtime that served the most recent call.
   String _last = '';
@@ -84,10 +87,27 @@ class HybridAiEngine implements AiEngine {
     required String report,
     required List<ChatTurn> history,
     required String question,
-  }) => _route(
-    (e) => e.supportsText,
-    (e) => e.chat(report: report, history: history, question: question),
-  );
+  }) async {
+    final local = onDevice;
+    if (local != null) {
+      try {
+        if (await local.supportsText) {
+          final r = await local.chat(report: report, history: history, question: question);
+          _last = local.id;
+          return r;
+        }
+      } catch (e, stack) {
+        if (e is PlatformException && e.code == 'cloud_inference') rethrow;
+        debugPrint('On-device ${local.id} failed, using ${cloud.id}: $e');
+        Telemetry.event('ai_fallback', {'from': local.id, 'to': cloud.id});
+        Telemetry.recordError(e, stack, reason: 'on-device ${local.id} fell back to ${cloud.id}');
+      }
+    }
+    await beforeCloudChat?.call();
+    final r = await cloud.chat(report: report, history: history, question: question);
+    _last = cloud.id;
+    return r;
+  }
 
   /// Always the cloud model: it is held to a JSON schema, while on-device
   /// models answer the questions instead of listing them, and the native

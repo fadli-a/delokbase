@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show MaxLengthEnforcement;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/services.dart';
 import '../../core/design/design.dart';
 import '../../core/telemetry.dart';
+import '../../core/util/format.dart';
 import '../../domain/models.dart';
 import '../../domain/services.dart';
 import 'report_context.dart';
@@ -59,13 +61,17 @@ class _ReportChatState extends State<ReportChat> {
   bool _busy = false;
   final List<ChatTurn> _turns = [];
 
-  /// Next questions under the latest answer, written by the model after each
-  /// answer so they never run out.
+  /// Next questions under the latest answer, chosen locally so each chat turn
+  /// uses only one AI call.
   List<String> _followUps = const [];
-  bool _suggesting = false;
+  final bool _suggesting = false;
 
-  /// Bumped per question, so suggestions for an older answer are dropped.
-  int _round = 0;
+  /// Maximum characters accepted per user question.
+  static const maxQuestionChars = 300;
+
+  /// Maximum prior turns sent to the model per request to bound token usage.
+  static const maxHistoryTurns = 6;
+
   final _input = TextEditingController();
   final _scroll = ScrollController();
   final _focus = FocusNode();
@@ -97,16 +103,20 @@ class _ReportChatState extends State<ReportChat> {
   });
 
   Future<void> _send([String? preset]) async {
-    final question = (preset ?? _input.text).trim();
+    var question = (preset ?? _input.text).trim();
     if (question.isEmpty || _busy) return;
-    final ai = ServicesScope.of(context).ai;
-    final history = List<ChatTurn>.of(_turns);
-    _round++;
+    if (question.length > maxQuestionChars) {
+      question = question.substring(0, maxQuestionChars);
+    }
+    final services = ServicesScope.of(context);
+    final ai = services.ai;
+    final history = _turns.length > maxHistoryTurns
+        ? List<ChatTurn>.of(_turns.sublist(_turns.length - maxHistoryTurns))
+        : List<ChatTurn>.of(_turns);
     setState(() {
       _turns.add(ChatTurn(fromUser: true, text: question));
       _busy = true;
       _followUps = const [];
-      _suggesting = false;
       _input.clear();
     });
     _toBottom();
@@ -116,6 +126,11 @@ class _ReportChatState extends State<ReportChat> {
       answer = await ai.chat(report: reportContext(widget.inspection), history: history, question: question);
       Telemetry.event('report_chat', {'runtime': ai.id});
       answered = true;
+    } on RateLimitedException catch (e) {
+      services.chatQuota.value = ChatQuota(remaining: 0, limit: services.chatQuota.value?.limit ?? 10);
+      answer = e.retryAfter > Duration.zero
+          ? 'Daily cloud chat limit reached. Resets in ${Fmt.duration(e.retryAfter)} — or use Chrome with Gemini Nano for unlimited on-device chat.'
+          : (e.message ?? 'Daily cloud chat limit reached.');
     } catch (e, stack) {
       // Keep the cause (App Check, quota, network) visible to us, not the user.
       debugPrint('Report chat failed on ${ai.id}: $e');
@@ -126,35 +141,8 @@ class _ReportChatState extends State<ReportChat> {
     setState(() {
       _turns.add(ChatTurn(fromUser: false, text: answer));
       _busy = false;
-    });
-    _toBottom();
-    // After a failed answer, retrying the same question is the next step.
-    if (answered) await _suggest(ai);
-  }
-
-  Future<void> _suggest(AiEngine ai) async {
-    final round = _round;
-    final turns = List<ChatTurn>.of(_turns);
-    setState(() => _suggesting = true);
-    var next = const <String>[];
-    try {
-      // Placeholders never wait longer than this; the fallback takes over.
-      next = await ai
-          .suggestQuestions(report: reportContext(widget.inspection), history: turns)
-          .timeout(followUpTimeout);
-    } catch (e, stack) {
-      debugPrint('Follow-up questions failed on ${ai.id}: $e');
-      Telemetry.recordError(e, stack, reason: 'report chat follow-ups');
-    }
-    if (!mounted || round != _round) return;
-    final asked = _asked(turns);
-    final fresh = [
-      for (final q in next)
-        if (!asked.contains(q.trim().toLowerCase())) q,
-    ];
-    setState(() {
-      _suggesting = false;
-      _followUps = fresh.isNotEmpty ? fresh : followUpQuestions(widget.inspection, turns);
+      // Use deterministic local follow-up suggestions so each turn stays 1 AI call.
+      if (answered) _followUps = followUpQuestions(widget.inspection, _turns);
     });
     _toBottom();
   }
@@ -414,40 +402,66 @@ class _Window extends StatelessWidget {
               // One tap region with the field: tapping Send keeps the keyboard
               // up for the next question; a tap on the messages closes it.
               child: TextFieldTapRegion(
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Container(
-                        height: 44,
-                        padding: const EdgeInsets.symmetric(horizontal: DsSpace.s4),
-                        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(DsRadius.pill)),
-                        alignment: Alignment.centerLeft,
-                        child: TextField(
-                          controller: input,
-                          focusNode: focus,
-                          onTapOutside: dsDismissKeyboard,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => onSend(),
-                          style: DsText.body.copyWith(color: c.textStrong),
-                          cursorColor: c.textStrong,
-                          decoration: InputDecoration(
-                            isCollapsed: true,
-                            border: InputBorder.none,
-                            hintText: 'Ask about this report',
-                            hintStyle: DsText.body.copyWith(color: c.textSubtle),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 44,
+                            padding: const EdgeInsets.symmetric(horizontal: DsSpace.s4),
+                            decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(DsRadius.pill)),
+                            alignment: Alignment.centerLeft,
+                            child: TextField(
+                              controller: input,
+                              focusNode: focus,
+                              onTapOutside: dsDismissKeyboard,
+                              maxLength: _ReportChatState.maxQuestionChars,
+                              maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                              buildCounter: (_, {required currentLength, required isFocused, required maxLength}) => null,
+                              textInputAction: TextInputAction.send,
+                              onSubmitted: (_) => onSend(),
+                              style: DsText.body.copyWith(color: c.textStrong),
+                              cursorColor: c.textStrong,
+                              decoration: InputDecoration(
+                                isCollapsed: true,
+                                border: InputBorder.none,
+                                hintText: 'Ask about this report',
+                                hintStyle: DsText.body.copyWith(color: c.textSubtle),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        const SizedBox(width: DsSpace.s2),
+                        ListenableBuilder(
+                          listenable: input,
+                          builder: (_, _) => DsIconButton(
+                            icon: DsIcons.send,
+                            tooltip: 'Send',
+                            variant: DsButtonVariant.primary,
+                            onPressed: busy || input.text.trim().isEmpty ? null : () => onSend(),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: DsSpace.s2),
-                    ListenableBuilder(
-                      listenable: input,
-                      builder: (_, _) => DsIconButton(
-                        icon: DsIcons.send,
-                        tooltip: 'Send',
-                        variant: DsButtonVariant.primary,
-                        onPressed: busy || input.text.trim().isEmpty ? null : () => onSend(),
-                      ),
+                    ValueListenableBuilder<ChatQuota?>(
+                      valueListenable: ServicesScope.of(context).chatQuota,
+                      builder: (_, quota, _) {
+                        if (quota == null) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: DsSpace.s1, left: DsSpace.s2),
+                          child: Text(
+                            '${quota.remaining} of ${quota.limit} cloud messages left today · on-device is unlimited',
+                            style: DsText.small.copyWith(
+                              fontSize: DsFontSize.xs,
+                              color: quota.remaining == 0 ? c.danger : c.textSubtle,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),

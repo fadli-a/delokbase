@@ -14,6 +14,7 @@ class TestBackend implements InspectionBackend {
   TestBackend({
     required this.rateCards,
     this.limitPerWindow = 5,
+    this.chatDailyLimit = 10,
     this.window = const Duration(minutes: 10),
     this.leaseDuration = const Duration(minutes: 2),
     this.latency = const Duration(milliseconds: 450),
@@ -26,6 +27,7 @@ class TestBackend implements InspectionBackend {
   /// Every rate card, any version and currency.
   final List<RateCard> rateCards;
   final int limitPerWindow;
+  final int chatDailyLimit;
   final Duration window;
   final Duration leaseDuration;
   final Duration latency;
@@ -38,6 +40,7 @@ class TestBackend implements InspectionBackend {
   final _requests = <String, String>{};
   final _leases = <String, DetectionLease>{};
   final _starts = <DateTime>[];
+  final _chatTurns = <DateTime>[];
   final _changes = StreamController<void>.broadcast();
   final _rand = Random();
 
@@ -244,5 +247,20 @@ class TestBackend implements InspectionBackend {
     _reports[inspectionId] = pdf;
     // 10 · onObjectFinalized(report.pdf) → reported.
     _put(i.copyWith(status: InspectionStatus.reported, reportPath: 'test://$inspectionId/report.pdf'));
+  }
+
+  @override
+  Future<ChatQuota> consumeChatQuota() async {
+    await _wait();
+    final now = DateTime.now();
+    _chatTurns.removeWhere((t) => now.difference(t) > const Duration(hours: 24));
+    if (_chatTurns.length >= chatDailyLimit) {
+      throw RateLimitedException(
+        _chatTurns.first.add(const Duration(hours: 24)).difference(now),
+        message: 'Daily cloud chat limit reached ($chatDailyLimit per day).',
+      );
+    }
+    _chatTurns.add(now);
+    return ChatQuota(remaining: chatDailyLimit - _chatTurns.length, limit: chatDailyLimit);
   }
 }

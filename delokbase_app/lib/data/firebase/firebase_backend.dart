@@ -47,8 +47,9 @@ class FirebaseBackend implements InspectionBackend {
       return Map<String, Object?>.from((res.data as Map?) ?? const {});
     } on FirebaseFunctionsException catch (e) {
       final details = e.details is Map ? Map<String, Object?>.from(e.details as Map) : const <String, Object?>{};
-      if (e.code == 'resource-exhausted' && details['retryAfterMs'] is num) {
-        throw RateLimitedException(Duration(milliseconds: (details['retryAfterMs'] as num).toInt()));
+      if (e.code == 'resource-exhausted') {
+        final ms = details['retryAfterMs'] is num ? (details['retryAfterMs'] as num).toInt() : 0;
+        throw RateLimitedException(Duration(milliseconds: ms > 0 ? ms : 0), message: e.message);
       }
       if (e.code == 'failed-precondition' && details['reason'] == 'lease') {
         throw LeaseException(e.message ?? 'Invalid lease.');
@@ -188,4 +189,13 @@ class FirebaseBackend implements InspectionBackend {
   Future<Uint8List> loadReport(String inspectionId) async =>
       await readStorageBytes(_object(inspectionId, 'report.pdf'), 180 * 1024 * 1024) ??
       (throw StateError('The saved inspection report is missing.'));
+
+  @override
+  Future<ChatQuota> consumeChatQuota() async {
+    final r = await _call('consumeChatQuota', const {});
+    return ChatQuota(
+      remaining: (r['remaining'] as num?)?.toInt() ?? 0,
+      limit: (r['limit'] as num?)?.toInt() ?? 10,
+    );
+  }
 }
