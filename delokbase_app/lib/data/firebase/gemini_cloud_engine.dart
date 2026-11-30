@@ -19,9 +19,9 @@ class GeminiCloudEngine implements AiEngine {
   late final _ai = useAgentPlatform
       ? FirebaseAI.agentPlatform(
           location: agentPlatformLocation,
-          useLimitedUseAppCheckTokens: true,
+          useLimitedUseAppCheckTokens: false,
         )
-      : FirebaseAI.googleAI(useLimitedUseAppCheckTokens: true);
+      : FirebaseAI.googleAI(useLimitedUseAppCheckTokens: false);
 
   late final _vision = _ai.generativeModel(
     model: _modelName,
@@ -158,7 +158,7 @@ class GeminiCloudEngine implements AiEngine {
       systemInstruction: Content.system(AiPrompts.chatSystem(report)),
       generationConfig: GenerationConfig(
         temperature: 0.2,
-        maxOutputTokens: 600,
+        maxOutputTokens: 2048,
       ),
     );
     final res = await model.generateContent([
