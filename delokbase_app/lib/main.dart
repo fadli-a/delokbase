@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
@@ -8,14 +9,16 @@ import 'core/telemetry.dart';
 import 'data/firebase/auth_service.dart';
 import 'data/firebase/firebase_bootstrap.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/landing/landing_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const _Root());
 }
 
-/// Firebase first, then the account: signed out shows [AuthScreen], signed in
-/// loads that user's services and shows [DelokApp].
+/// Firebase first, then the account: signed out shows [AuthScreen] (on the
+/// web, the [LandingScreen] first), signed in loads that user's services and
+/// shows [DelokApp].
 class _Root extends StatefulWidget {
   const _Root();
 
@@ -48,13 +51,40 @@ class _RootState extends State<_Root> {
         initialData: auth.user,
         builder: (context, snap) {
           final user = snap.data;
+          // On the web the saved session is restored after start-up: wait for
+          // it so a signed-in visitor never sees the landing page.
+          if (user == null && snap.connectionState == ConnectionState.waiting) {
+            return const _Shell(child: _Loading(label: 'Connecting to Delokbase'));
+          }
           Telemetry.setUser(user?.uid);
-          if (user == null) return _Shell(child: AuthScreen(auth: auth));
+          if (user == null) return _Shell(child: kIsWeb ? _Welcome(auth: auth) : AuthScreen(auth: auth));
           return _SignedIn(key: ValueKey(user.uid), uid: user.uid, auth: auth);
         },
       );
     },
   );
+}
+
+/// Web visitors who are not signed in: the landing page, with the account
+/// screen pushed on top ("Try now" creates an account, "Sign in" signs in).
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.auth});
+  final AuthService auth;
+
+  @override
+  Widget build(BuildContext context) {
+    void open({required bool signUp}) {
+      Telemetry.event('landing_cta', {'action': signUp ? 'try_now' : 'sign_in'});
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'auth'),
+          builder: (_) => AuthScreen(auth: auth, signUp: signUp),
+        ),
+      );
+    }
+
+    return LandingScreen(onTryNow: () => open(signUp: true), onSignIn: () => open(signUp: false));
+  }
 }
 
 /// Loads one user's services; a new account gets a fresh instance (keyed by uid).

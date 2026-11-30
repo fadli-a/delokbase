@@ -34,6 +34,8 @@ enum DsIcons {
   sparkle(HugeIcons.strokeRoundedSparkles),
   cube(HugeIcons.strokeRoundedCube),
   arrowLeft(HugeIcons.strokeRoundedArrowLeft02),
+  arrowUp(HugeIcons.strokeRoundedArrowUp02),
+  github(HugeIcons.strokeRoundedGithub),
   chevronRight(HugeIcons.strokeRoundedArrowRight01),
   refresh(HugeIcons.strokeRoundedRefresh),
   alert(HugeIcons.strokeRoundedAlert02),

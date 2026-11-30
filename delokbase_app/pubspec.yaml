@@ -79,6 +79,7 @@ flutter:
 
   assets:
     - assets/images/delokbase-logo.png
+    - assets/images/landing/
     - assets/images/confetti on transparent background.lottie
 
   # An image asset can refer to one or more resolution-specific "variants", see

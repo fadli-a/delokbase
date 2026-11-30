@@ -9,15 +9,18 @@ enum _Mode { signIn, signUp }
 /// Sign in or create an account: email and password, or Google.
 /// "Forgot password?" sends a reset link.
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key, required this.auth});
+  const AuthScreen({super.key, required this.auth, this.signUp = false});
   final AuthService auth;
+
+  /// Opens on "Create account" instead of "Sign in".
+  final bool signUp;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  _Mode _mode = _Mode.signIn;
+  late _Mode _mode = widget.signUp ? _Mode.signUp : _Mode.signIn;
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -98,143 +101,158 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final c = context.ds;
     final signUp = _mode == _Mode.signUp;
+    final back = Navigator.canPop(context);
     return Scaffold(
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(DsSpace.s6),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: AutofillGroup(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Center(child: DsLogo(size: 32)),
-                    const SizedBox(height: DsSpace.s8),
-                    Text(
-                      signUp ? 'Create your account' : 'Welcome back',
-                      style: DsText.h2.copyWith(color: c.textStrong),
-                    ),
-                    const SizedBox(height: DsSpace.s1),
-                    Text(
-                      signUp
-                          ? 'Your inspections and reports stay private to your account.'
-                          : 'Sign in to continue your inspections.',
-                      style: DsText.body.copyWith(color: c.textSubtle),
-                    ),
-                    const SizedBox(height: DsSpace.s6),
-                    DsSegmented<_Mode>(
-                      options: const {_Mode.signIn: 'Sign in', _Mode.signUp: 'Create account'},
-                      value: _mode,
-                      onChanged: (m) => setState(() {
-                        _mode = m;
-                        _error = null;
-                        _emailError = null;
-                        _passwordError = null;
-                      }),
-                    ),
-                    const SizedBox(height: DsSpace.s5),
-                    if (signUp) ...[
-                      DsTextField(
-                        label: 'Full name',
-                        controller: _name,
-                        icon: DsIcons.user,
-                        placeholder: 'Your name on reports',
-                        autofillHints: const [AutofillHints.name],
-                        textInputAction: TextInputAction.next,
-                      ),
-                      const SizedBox(height: DsSpace.s4),
-                    ],
-                    DsTextField(
-                      label: 'Email',
-                      controller: _email,
-                      icon: DsIcons.mail,
-                      placeholder: 'you@company.com',
-                      error: _emailError,
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.email],
-                      textInputAction: TextInputAction.next,
-                    ),
-                    const SizedBox(height: DsSpace.s4),
-                    DsTextField(
-                      label: 'Password',
-                      controller: _password,
-                      icon: DsIcons.lock,
-                      placeholder: signUp ? 'At least 6 characters' : 'Your password',
-                      error: _passwordError,
-                      obscure: !_showPassword,
-                      autofillHints: [signUp ? AutofillHints.newPassword : AutofillHints.password],
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _submit(),
-                      trailing: DsIconButton(
-                        icon: _showPassword ? DsIcons.eyeOff : DsIcons.eye,
-                        tooltip: _showPassword ? 'Hide password' : 'Show password',
-                        size: DsButtonSize.sm,
-                        variant: DsButtonVariant.ghost,
-                        onPressed: () => setState(() => _showPassword = !_showPassword),
-                      ),
-                    ),
-                    if (!signUp)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: _forgot,
-                          child: Text(
-                            'Forgot password?',
-                            style: DsText.small.copyWith(color: c.textStrong, fontWeight: FontWeight.w600),
+        child: Stack(
+          children: [
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(DsSpace.s6),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: AutofillGroup(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Center(child: DsLogo(size: 32)),
+                        const SizedBox(height: DsSpace.s8),
+                        Text(
+                          signUp ? 'Create your account' : 'Welcome back',
+                          style: DsText.h2.copyWith(color: c.textStrong),
+                        ),
+                        const SizedBox(height: DsSpace.s1),
+                        Text(
+                          signUp
+                              ? 'Your inspections and reports stay private to your account.'
+                              : 'Sign in to continue your inspections.',
+                          style: DsText.body.copyWith(color: c.textSubtle),
+                        ),
+                        const SizedBox(height: DsSpace.s6),
+                        DsSegmented<_Mode>(
+                          options: const {_Mode.signIn: 'Sign in', _Mode.signUp: 'Create account'},
+                          value: _mode,
+                          onChanged: (m) => setState(() {
+                            _mode = m;
+                            _error = null;
+                            _emailError = null;
+                            _passwordError = null;
+                          }),
+                        ),
+                        const SizedBox(height: DsSpace.s5),
+                        if (signUp) ...[
+                          DsTextField(
+                            label: 'Full name',
+                            controller: _name,
+                            icon: DsIcons.user,
+                            placeholder: 'Your name on reports',
+                            autofillHints: const [AutofillHints.name],
+                            textInputAction: TextInputAction.next,
+                          ),
+                          const SizedBox(height: DsSpace.s4),
+                        ],
+                        DsTextField(
+                          label: 'Email',
+                          controller: _email,
+                          icon: DsIcons.mail,
+                          placeholder: 'you@company.com',
+                          error: _emailError,
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [AutofillHints.email],
+                          textInputAction: TextInputAction.next,
+                        ),
+                        const SizedBox(height: DsSpace.s4),
+                        DsTextField(
+                          label: 'Password',
+                          controller: _password,
+                          icon: DsIcons.lock,
+                          placeholder: signUp ? 'At least 6 characters' : 'Your password',
+                          error: _passwordError,
+                          obscure: !_showPassword,
+                          autofillHints: [signUp ? AutofillHints.newPassword : AutofillHints.password],
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _submit(),
+                          trailing: DsIconButton(
+                            icon: _showPassword ? DsIcons.eyeOff : DsIcons.eye,
+                            tooltip: _showPassword ? 'Hide password' : 'Show password',
+                            size: DsButtonSize.sm,
+                            variant: DsButtonVariant.ghost,
+                            onPressed: () => setState(() => _showPassword = !_showPassword),
                           ),
                         ),
-                      )
-                    else
-                      const SizedBox(height: DsSpace.s4),
-                    if (_error != null) ...[
-                      _ErrorNote(message: _error!),
-                      const SizedBox(height: DsSpace.s4),
-                    ],
-                    DsButton(
-                      label: signUp ? 'Create account' : 'Sign in',
-                      icon: DsIcons.login,
-                      size: DsButtonSize.lg,
-                      block: true,
-                      loading: _busy,
-                      onPressed: _busy ? null : _submit,
-                    ),
-                    if (AuthService.supportsGoogle) ...[
-                      const SizedBox(height: DsSpace.s4),
-                      Row(
-                        children: [
-                          Expanded(child: Divider(color: c.line)),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: DsSpace.s3),
-                            child: Text('or', style: DsText.small.copyWith(color: c.textSubtle)),
-                          ),
-                          Expanded(child: Divider(color: c.line)),
+                        if (!signUp)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: _forgot,
+                              child: Text(
+                                'Forgot password?',
+                                style: DsText.small.copyWith(color: c.textStrong, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          )
+                        else
+                          const SizedBox(height: DsSpace.s4),
+                        if (_error != null) ...[
+                          _ErrorNote(message: _error!),
+                          const SizedBox(height: DsSpace.s4),
                         ],
-                      ),
-                      const SizedBox(height: DsSpace.s4),
-                      DsButton(
-                        label: 'Continue with Google',
-                        icon: DsIcons.google,
-                        variant: DsButtonVariant.secondary,
-                        size: DsButtonSize.lg,
-                        block: true,
-                        loading: _googleBusy,
-                        onPressed: _googleBusy ? null : _google,
-                      ),
-                    ],
-                    if (signUp) ...[
-                      const SizedBox(height: DsSpace.s4),
-                      Text(
-                        'We send a verification email after you sign up.',
-                        textAlign: TextAlign.center,
-                        style: DsText.small.copyWith(color: c.textSubtle, fontWeight: FontWeight.w400),
-                      ),
-                    ],
-                  ],
+                        DsButton(
+                          label: signUp ? 'Create account' : 'Sign in',
+                          icon: DsIcons.login,
+                          size: DsButtonSize.lg,
+                          block: true,
+                          loading: _busy,
+                          onPressed: _busy ? null : _submit,
+                        ),
+                        if (AuthService.supportsGoogle) ...[
+                          const SizedBox(height: DsSpace.s4),
+                          Row(
+                            children: [
+                              Expanded(child: Divider(color: c.line)),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: DsSpace.s3),
+                                child: Text('or', style: DsText.small.copyWith(color: c.textSubtle)),
+                              ),
+                              Expanded(child: Divider(color: c.line)),
+                            ],
+                          ),
+                          const SizedBox(height: DsSpace.s4),
+                          DsButton(
+                            label: 'Continue with Google',
+                            icon: DsIcons.google,
+                            variant: DsButtonVariant.secondary,
+                            size: DsButtonSize.lg,
+                            block: true,
+                            loading: _googleBusy,
+                            onPressed: _googleBusy ? null : _google,
+                          ),
+                        ],
+                        if (signUp) ...[
+                          const SizedBox(height: DsSpace.s4),
+                          Text(
+                            'We send a verification email after you sign up.',
+                            textAlign: TextAlign.center,
+                            style: DsText.small.copyWith(color: c.textSubtle, fontWeight: FontWeight.w400),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
+            if (back)
+              Positioned(
+                left: DsSpace.s2,
+                top: DsSpace.s2,
+                child: DsIconButton(
+                  icon: DsIcons.arrowLeft,
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+              ),
+          ],
         ),
       ),
     );
